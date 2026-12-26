@@ -1,127 +1,52 @@
-# Firing Order
+# Firing Order · WWII Aviation
 
-Engines you can drive from your terminal. Every sound is simulated live in C++, with no audio samples and no third-party libraries.
+**[試聴室を開く / Listen in your browser](https://meek-heliotrope-78b9b6.netlify.app/)** · [日本語ガイド](aviation/README-ja.md) · [Source](aviation/)
 
-![The dashboard while driving the Grand Prix V10](media/screenshot.png)
+第二次世界大戦期の航空機を中心に、レシプロエンジンの音をブラウザー上で合成します。
+Web 15 は試作機・計画機・復元機などを含む137設定を収録。初期設定は零戦五二型の操縦席です。
+音量を控えめにして再生し、マイクを切り替えてみてください。
 
-**Demo** (starts muted, so turn the sound on):
+An unofficial aircraft adaptation of [Meenic/firing-order](https://github.com/Meenic/firing-order).
+C++ and WebAssembly synthesize the engines in real time without recorded engine samples.
+The interface is in Japanese. Start at low volume and select a microphone to compare the cockpit with an exterior or ground position.
 
-https://github.com/user-attachments/assets/4a88ed44-8601-4b6a-887e-7a305bb086c0
+## Listen side by side
 
-## Download
+| Aircraft | What to listen for |
+| --- | --- |
+| [零戦五二型](https://meek-heliotrope-78b9b6.netlify.app/) | Start in the cockpit and switch to a following microphone. |
+| [MB.3](https://meek-heliotrope-78b9b6.netlify.app/?id=136&mic=rear100) / [MB.5](https://meek-heliotrope-78b9b6.netlify.app/?id=138&mic=rear100) | A three-blade Sabre installation and a Griffon with two counter-rotating propellers, both heard from 100 m behind. |
+| [Tornado](https://meek-heliotrope-78b9b6.netlify.app/?id=134&mic=rear100) / [Manchester](https://meek-heliotrope-78b9b6.netlify.app/?id=135&mic=rear100) | One Vulture X-24 versus two. |
+| [Welkin](https://meek-heliotrope-78b9b6.netlify.app/?id=137) | Try depressurizing the cockpit during the vertical turn on the scramble route. |
 
-Get your system's file from the [latest release](https://github.com/Meenic/firing-order/releases/latest) and unpack it.
+機体の共振、排気管、プロペラ負荷などは推定を含みます。実機録音や実測音圧の再現を保証するものではありません。
+The presets are acoustic interpretations. Some dimensions, engine settings and structural resonances are estimates.
 
-- **Windows:** 64-bit Intel or AMD. If Windows says it protected your PC, choose "More info", then "Run anyway".
-- **macOS:** 11 or later, Apple Silicon or Intel. The program isn't signed by Apple, so run `xattr -c firing-order` once before you start it.
-- **Linux:** x86-64, Ubuntu 22.04 or Debian 12 and newer. It needs ALSA (`libasound.so.2`), which most desktops already have.
+## Run locally
 
-## Drive
-
-1. Open a terminal in the program's folder. It must be at least 80 x 24.
-2. Run `./firing-order`, or just `firing-order` in the Windows Command Prompt.
-3. Press `G` for the automatic gearbox and hold `W`. Or press `A` and let it drive itself.
-
-| | Keys |
-|---|---|
-| **Pedals** | `W` or `↑` gas, `S` or `↓` brake, `V` clutch, `Space` blips the throttle, `0`-`9` hold it at a set position, from closed to full |
-| **Gears** | `X` up, `Z` down, `G` automatic gearbox |
-| **Engine** | `←` `→` change engine, `E` ignition, `K` cold start |
-| **Sound** | `C` moves the microphone (outside, engine bay, cabin), `+` `-` volume, `R` records to a WAV file |
-| **Other** | `A` drives itself, `T` traction control, `L` stalling, `Q` quit |
-
-**Launch control:** in first gear, hold the brake and the gas together, then let go of the brake. Most of the cars and bikes have it.
-
-**Stalling** is off by default. Press `L` to turn it on: in a manual gearbox, releasing the clutch at idle with no gas then stalls the engine. Hold the clutch or shift to neutral, and press `E` to restart. Auto-drive and the automatic gearbox keep slipping the clutch so they do not stall.
-
-**The g-meter** fills to the right when the car speeds up and to the left when it brakes.
-
-**On Linux and macOS**, use a terminal that reports key releases, such as kitty, Ghostty or foot. WezTerm can too, once you set [`config.enable_kitty_keyboard = true`](https://wezterm.org/config/lua/config/enable_kitty_keyboard.html). Others work, but the pedals are less precise and you can't hold two at once, so there is no launch control.
-
-### Controller (Windows)
-
-On Windows the gamepad uses XInput. Xbox 360, Xbox One and Xbox Series controllers work directly; DualShock 4 and DualSense controllers work through an XInput wrapper such as DS4Windows or Steam Input.
-
-| Xbox | DualShock / DualSense | Action |
-|---|---|---|
-| `RT` / `LT` | `R2` / `L2` | Gas / brake (analog) |
-| `RB` / `LB` | `R1` / `L1` | Gear up / down |
-| Left stick down | Left stick down | Clutch (analog) |
-| `B` | Circle | Automatic gearbox |
-| `X` | Square | Traction control |
-| `Y` | Triangle | Auto-drive |
-| `Start` | Options | Ignition |
-| `A` | Cross | Cold start |
-| `Back` | Share / Create | Microphone |
-| D-pad left / right | D-pad left / right | Change engine |
-| D-pad up / down | D-pad up / down | Volume up / down |
-| `L3` / `R3` | `L3` / `R3` | Blip the throttle / record |
-
-## The engines
-
-| Type | For example |
-|---|---|
-| **V engines** | Muscle V8, Exotic V10, Grand Tourer V12 |
-| **Sixes, fives and fours** | Turbo Straight-six, Rally Five-cylinder, 1.9 TDI |
-| **Bikes and oddballs** | Superbike Four, Twin-rotor Rotary, Fart Engine |
-| **Heavy and airborne** | Semi-truck Diesel, Radial Aircraft, Fighter-plane V12 |
-
-Run `./firing-order --list` to see them all.
-
-## How it makes sound
-
-The program simulates each engine 96,000 times a second, and the sound comes out of that:
-
-- Every cylinder has a volume, pressure, temperature and gas mass.
-- Valves open by crank angle, and gas flows through them.
-- Fuel burns, a little differently each time, and pushes the piston, which turns the crankshaft.
-- Pressure waves run through the headers, mufflers and tailpipes and bounce off every joint.
-- A clutch, gearbox, tyres and car set the load on the engine.
-
-So the V8 burble comes from its firing order, and the boxer rumble from headers of unequal length. The physics is simplified: it aims for believable sound, not engineering accuracy.
-
-## Write sound files
+The prebuilt WebAssembly module is included. From the repository root run
 
 ```sh
-./firing-order --render 6 v10.wav 30        # 30 seconds of engine 6
-./firing-order --render 6 cabin.wav 30 2    # the same from the cabin (0 outside, 1 engine bay)
-./firing-order --render-all sounds 30       # every engine
+python -m http.server 8000 --bind 127.0.0.1 --directory aviation/site
 ```
 
-## Build it yourself
+Open [localhost](http://127.0.0.1:8000/). For static hosting, publish only [aviation/site](aviation/site/) over HTTPS and serve .wasm files as application/wasm.
 
-It is one source file. With CMake, on any system:
+## Rebuild and test
+
+Use Zig 0.15.2, Node.js 22 or later and Python 3.10 or later.
 
 ```sh
-cmake -S . -B build
-cmake --build build --config Release
+cd aviation
+zig c++ -target wasm32-wasi -mexec-model=reactor -std=c++17 -O3 -s -fno-exceptions -fno-rtti "-Wl,-z,stack-size=1048576" bridge.cpp -o site/engine.wasm
+python release.py
 ```
 
-Or directly:
+The release script checks microphone behavior and exercises startup, takeoff and climb in both routes and both quality modes. It writes Deploy.zip after the checks pass. The full test can take several minutes.
 
-```sh
-# Linux
-g++ -O2 -std=c++17 firing-order.cpp -o firing-order -pthread -ldl
-# macOS
-clang++ -O2 -std=c++17 firing-order.cpp -o firing-order -framework AudioToolbox
-# Windows (Visual Studio developer prompt)
-cl /O2 /std:c++17 /EHsc /utf-8 firing-order.cpp
-```
+## Credits and license
 
-CMake puts the program in `build/`, or in `build\Release\` with Visual Studio. The direct commands put it in the current folder.
+Based on [Firing Order](https://github.com/Meenic/firing-order) by Meenic, distributed under the [MIT license](LICENSE).
+See the [runtime notices](aviation/site/license.txt) and [aircraft notes and sources](aviation/README-ja.md).
 
-Keep optimisation on. An unoptimised build may be too slow for live sound. `./firing-order --test` checks every engine on your computer.
-
-## Add your own engine
-
-Copy an entry in `makeEngines()` in `firing-order.cpp` and change the numbers: firing order, displacement, pipe lengths, redline and so on. Loudness sets itself.
-
-Want it in the project? See [CONTRIBUTING.md](CONTRIBUTING.md). What's planned next is in the [roadmap](ROADMAP.md).
-
-## How it was made
-
-Claude Opus 5.6 wrote and tested the original code from my prompts and feedback. It can't hear, so it tuned the sound by measuring it: harmonics, idle speed, rev times and noise.
-
-## Licence
-
-[MIT](LICENSE)
+The original [terminal simulator and build instructions](README-upstream.md) remain at the repository root. Its CMake build and upstream workflow target the terminal program. The browser edition lives in [aviation](aviation/).

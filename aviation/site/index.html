@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1519">
+<link rel="icon" href="icon.svg">
+<title>Firing Order ｜ 航空機エンジン試聴室</title>
+<link rel="stylesheet" href="app.css">
+<header><div class="brand"><svg width="41" height="34" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 10h12l10 17 10-17h12M5 16h7l6 10m25-10h-7l-6 10"/><circle cx="24" cy="11" r="6"/></svg> FIRING ORDER</div><div class="version">AIRCRAFT &nbsp; / &nbsp; WEB 15</div></header>
+<main>
+<section class="fleet">
+<div class="cap"><span>01 &nbsp; AIRCRAFT</span><span id="fleetCount">137 PRESETS</span></div>
+<nav id="countries" aria-label="国"></nav>
+<div class="line chooser"><button id="prev" aria-label="前の機体">‹</button><select id="plane" aria-label="機体"></select><button id="next" aria-label="次の機体">›</button></div>
+</section>
+<section class="deck">
+<article class="card motor">
+<div class="cap"><span id="model"></span><span id="ready">LOADING</span></div>
+<h1 id="title"></h1><div id="spec"></div>
+<div class="instrument"><canvas id="dial" width="750" height="460" aria-label="回転計"></canvas><div id="dialValue"><strong id="rpm">0</strong><small>RPM</small></div></div>
+<div id="motors"></div>
+<div class="stats"><div>出力 <b id="power">0</b> kW<small><b id="ps">0</b> PS</small></div><div>速度 <b id="speed">0</b> km/h</div><div>高度 <b id="alt">0</b> m</div></div>
+<div class="strip"><span id="phase">始動待機</span><span id="clock">0.0 / 10 s</span></div>
+<div class="track"><div id="progress"></div></div>
+<div class="line row"><button id="play" disabled>▶　エンジン始動</button><button id="reset">再始動</button></div>
+<label class="volume">音量<input type="range" min="0" max="100" value="30" id="vol"><span id="volText">30%</span></label>
+<div id="error" role="status"></div>
+</article>
+<aside>
+<section class="card">
+<div class="cap"><span>02 &nbsp; FLIGHT</span><span id="lap">LAP &nbsp;01</span></div>
+<div class="fields">
+<label>コース<select id="route"><option value="0">通常飛行</option><option value="1">スクランブル</option><option value="2">手動スロットル</option></select></label>
+<label>時間<select id="length"><option value="0">各区間 10 秒</option><option value="3">1周 3 分</option><option value="10">1周 10 分</option><option value="30">1周 30 分</option></select></label>
+</div>
+<div class="line row" id="steps"><button id="back">‹ 前区間</button><button id="hold" aria-pressed="false">区間固定</button><button id="forward">次区間 ›</button></div>
+<label class="volume" id="manual" hidden>出力<input type="range" min="0" max="100" value="0" id="throttle"><span id="gas">0%</span></label>
+<div class="line row tour"><button id="tour" aria-pressed="false">TOUR　機種を順送り</button><button id="rec">● 録音</button></div>
+<div id="save"></div>
+</section>
+<section class="card">
+<div class="cap"><span>03 &nbsp; SOUND</span><span id="cpu">WASM</span></div>
+<div class="fields">
+<label>マイク<select id="mic"><option value="2">操縦席</option><option value="0">機外</option><option value="1">エンジン近接</option><optgroup label="機体に追従"><option value="11">後方 10 m</option><option value="12">後方 50 m</option><option value="13">後方 100 m</option><option value="14">後方 500 m</option><option value="15">上方 100 m</option><option value="16">下方 100 m</option></optgroup></select></label>
+<label>演算モード<select id="quality"><option value="0" selected>精密 ・ PC版相当</option><option value="1">軽量 ・ モバイル</option></select></label>
+<label>低音<select id="bass"></select></label>
+<label>機体振動<select id="vib"></select></label>
+<label>風切り音<select id="wind"><option value="1">自動</option><option value="2">350 km/h</option><option value="3">500 km/h</option><option value="0">オフ</option></select></label>
+<label>空気の振動<select id="air"></select></label>
+<label>風防 / 側窓<select id="window"><option value="0">閉</option><option value="1">半開</option><option value="2">全開</option></select></label>
+<label>エンジン状態<select id="fault"></select></label>
+</div>
+<div class="line row"><button id="ignition" disabled>E　点火 切 / 入</button></div><div class="line row" id="opts"><button id="wm" aria-pressed="false">水メタノール噴射</button><button id="seal" aria-pressed="true">与圧</button></div>
+<div class="note" id="micInfo" hidden></div><div class="note" id="advice"></div>
+</section></aside>
+</section>
+<details><summary>操作方法とモデルについて</summary>
+<p>最初は小さな音量で始動してください。機体・コース・演算モードを変えると始動からやり直します。区間固定中もエンジンは回り続けます。キーボードは ← → で選択、X で再始動、A で区間固定、Space / Z で区間移動、T で時間、G でコース、C でマイク、V でTOUR、R で録音、E で点火、I で噴射設定を切り替えます。対応機の自動噴射は離陸・上昇（スクランブル・急上昇を含む）の高負荷時に作動します。手動スロットルでは ON を選びます。出力は推定値です。TOUR は着陸後の地上走行を終えると次の機体に移ります。</p>
+<p>軽量は気筒の点火パルスで燃焼を近似し、精密はPC版の気筒・吸排気計算を使用します。負荷表示は音声の長さに対する計算時間の比率です。音が途切れる場合は軽量に切り替えてください。機体振動・風切り音・空気の振動は操縦席専用です。</p>
+<p>録音は再生音を端末内でWAVに変換します（音量調整前、最長10分）。マイクは使いません。録音停止後、保存リンクをタップしてください。画面ロックやタブの切り替えで再生が止まる場合があります。</p>
+<p>音響試聴用の合成モデルで、表示と音は推定を含みます。Z機・富嶽・陣風などの計画機や試作機の音は、推定によるものです。</p>
+</details>
+<footer><a href="https://github.com/Meenic/firing-order">Meenic / firing-order</a>　·　非公式航空機版　·　<a href="license.txt">MIT License</a></footer>
+</main>
+<script src="fleet.js"></script><script src="app.js"></script>
+</html>
