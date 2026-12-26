@@ -11,3 +11,17 @@
 .stats small{display:block;font:inherit;margin-top:3px}
 .stats small b{font-size:inherit;display:inline}
 #wm{white-space:normal}
+
+.version{margin-left:auto}
+#language{width:auto;min-height:38px;font-size:14px}
+:lang(en) nav button{font-size:13px;min-width:0}
+html:lang(en) #seal{white-space:normal}
+html:lang(en) .cap{letter-spacing:.04em}
+@media(max-width:540px){.version{display:none}#language{font-size:16px;min-height:42px}}
+@media(max-width:430px){
+ html:lang(en) nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ html:lang(en) nav button{min-height:37px}
+ html:lang(en) .fields select{padding-left:5px;padding-right:20px}
+ html:lang(en) .strip{font-size:12px;flex-wrap:wrap}
+ html:lang(en) #play{font-size:14px}
+}

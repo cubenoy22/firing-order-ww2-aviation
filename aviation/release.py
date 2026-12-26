@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess,sys,hashlib,json,zipfile
 root=Path(__file__).resolve().parent
 site=root/'site'
-names=['index.html','engine.wasm','app.css','app.js','fleet.js','synth.js','output.js','license.txt','icon.svg','_headers']
+names=['index.html','engine.wasm','app.css','app.js','i18n.js','fleet.js','synth.js','output.js','license.txt','icon.svg','_headers']
 def verify(report,binary,fleet):
     if not report['pass'] or hashlib.sha256(binary).hexdigest()!=report['sha256']:
         raise ValueError('Failed or stale LIMIT test')

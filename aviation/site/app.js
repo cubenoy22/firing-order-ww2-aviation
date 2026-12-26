@@ -1,7 +1,15 @@
 'use strict'
-const $=id=>document.getElementById(id), num=id=>Number($(id).value), text=(id,s)=>$(id).textContent=s
+const $=id=>document.getElementById(id), num=id=>Number($(id).value)
+const translated=new Map()
+function text(id,s){
+ if(['play','rec','phase','seal','error'].includes(id)){
+  translated.set(id,s)
+  s=tr(s)
+ }
+ $(id).textContent=s
+}
 const pressed=id=>$(id).getAttribute('aria-pressed')==='true',set=(id,b)=>$(id).setAttribute('aria-pressed',String(!!b))
-const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,label])=>new Option(label,value)))
+const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,label])=>new Option(id==="fault"?tr(label):label,value)))
 const countries=['米国','ドイツ','ソ連','英国','日本','イタリア']
 const stages=[['離陸','上昇','巡航','降下','着陸','地上走行'],['スクランブル','急上昇','縦旋回','横旋回','急降下','引き起こし','進入','着陸','地上走行']]
 const idByQuery=Number(new URLSearchParams(location.search).get('id'))
@@ -14,32 +22,37 @@ function fail(e){
  text('error',String(e?.message||e));text('ready','ERROR')
 }
 let injectionMode=2
+let injecting=false
 function showInjection(active=false){
+ injecting=active
  const p=fleet[index]
  if(!p.wm)return
  const label=p.id===104?'純メタノール噴射':p.id===93?'MW 50 水メタノール噴射':((p.id>=69&&p.id<=73)||[85,87,90].includes(p.id))?'水噴射':'水メタノール噴射'
- const value=label+'  '+['OFF','ON','自動'][injectionMode]+(active&&injectionMode?' ・ 作動中':'')
+ const value=tr(label)+'  '+['OFF','ON',tr('自動')][injectionMode]+(active&&injectionMode?(lang==='en'?' · Active':' ・ 作動中'):'')
  if($('wm').textContent!==value)text('wm',value)
  set('wm',injectionMode!==0)
 }
 function choose(i,auto=false){
  index=(i+fleet.length)%fleet.length
  const p=fleet[index]
- const list=fleet.map((q,j)=>[j,q]).filter(([,q])=>q.country===p.country)
- options('plane',list.map(([j,q])=>[j,q.name]))
- $('plane').value=index
- Array.from($('countries').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===p.country))
- text('fleetCount',countries[p.country]+'　'+list.length+' 機  /  全'+fleet.length+'設定')
- text('model','#'+String(p.id).padStart(2,'0')+'  '+p.en.toUpperCase())
- text('title',p.name)
- text('spec',p.id===105?'ハ201　ハ40（12気筒）× 2基　3＋3翅':p.motor+'　'+p.cyl+'気筒 × '+p.num+'基　'+([63,89,94,111,138].includes(p.id)?'3＋3':p.prop)+'翅')
- options('fault',[[0,'正常'],[1,'整備不良'],[2,p.num===1?'被弾':[15,105].includes(p.id)?'後部被弾':'右側被弾'],...(p.num>1?[[3,[15,105].includes(p.id)?'前部被弾':'左側被弾']]:[])])
+ renderAircraft(p)
  $('window').value=p.open?2:0
  injectionMode=2;showInjection();set('seal',true);text('seal','与圧')
  $('wm').hidden=!p.wm;$('seal').hidden=!p.press;$('opts').hidden=!p.press&&!p.wm
- text('advice',(p.id===78?'6翅の計画案です。':p.id===76?'試作時の4翅仕様です。':'')+(p.open?'開放式操縦席です。':p.press?(p.id===137?'左のマーリン77で単座与圧室に給気。右はマーリン76。':p.id===116?'DB 606搭載試作機を参考にした比較用の仮想仕様。':p.id===117?'DB 605を2基ずつ連結し、左右の4翅を駆動します。':p.id===112?'補助ジェットのない推進式6発。回転数は左翼端から順に表示します。':p.id===113?'地上試験用の36気筒を6基積んだ架空の換装例です。':p.id===109?'倒立V12と排気タービンを備えた試作機。与圧を想定。':p.id===103?'単座与圧室の給気音を再現。':'')+'窓を開けるには与圧を解除して、気圧差がなくなるまでお待ちください。':p.num===6?'計画機の推定音です。6基の回転数は左翼端から順に表示します。':({134:'X型24気筒のヴァルチャーV。タイフーンのH型24気筒と比較できます。',135:'X型24気筒を左右に搭載。改修後の回転制限を想定。ランカスターはマーリン4基です。',136:'H型24気筒と直径4.27 mの3翅。MB.5はグリフォンと二重反転プロペラです。',138:'後期の直径3.81 m、デ・ハビランド製二重反転プロペラを想定。',139:'セントーラスIXとロートル4翅。テンペストMk IIやシーフューリーと比較できます。',129:'マーリンIIとワッツ製木製固定2翅。後期の3翅と低音の間隔を比較できます。',130:'マーリンIIIとロートル3翅。スピットファイアMk Iaと同系の発動機です。',131:'マーリンXXと3翅。ランカスターと同型の発動機を単発で聴けます。',132:'セイバーIIAの3翅仕様。次の4翅仕様と機体振動を比較できます。',133:'セイバーIIAの4翅仕様。次のテンペストMk VはセイバーIIBです。',128:'スペイン製のBf 109系。マーリン500-45とロートル4翅を搭載。',125:'ユモ211 Dと直径3.4 mのVS 5。急降下サイレンなし。',126:'ユモ211 J-2を想定。B-2と同じく急降下サイレンなし。',127:'DB 601 Aa搭載説を採用。Bf 109 E-4と同系の倒立V12です。',122:'ブラモ323 R-2は単列星型9気筒。4基の回転数を左翼端から順に表示します。',123:'H-6後期のユモ211 F-2と幅広の木製3翅を想定。Me 264のユモ仕様は4発です。',124:'ユモ210 Cの小型倒立V12と2翅。ドイツ機最初の単発設定です。',114:'Fw 190 A-8と同じBMW 801 D-2を載せた仮想比較です。実機仕様はE-1を選択。',115:'爆撃機向けのBMW 801 G-2。D-2比較仕様より低いプロペラ回転数を想定。',118:'DB 605を2基ずつ連結したDB 610。左右の4翅は直径約4.52 mです。',119:'試作1号機の初期仕様。液冷倒立V12を4基搭載。BMW換装後と比較できます。',120:'試作1号機の空冷星型換装後。ユモ搭載時と同じ機体共振を想定。',121:'マーリンXXを4基搭載。左翼端から順に3翅プロペラの各発動機回転数を表示します。',110:'小排気量の空冷倒立V12を左右に搭載した練習機です。',111:'操縦席後方の24気筒から2本の軸を介して二重反転プロペラを駆動。左右の列は交互に点火します。',105:'回転数は前部・後部エンジンの順。前部が後方の固定ピッチ、後部が前方の可変ピッチプロペラを駆動します。',106:'夜間戦闘機型。栄二一型を左右に搭載し、同じ方向に回る3翅を駆動します。',107:'マーリン搭載の双胴機。左右逆回転の4翅です。アリソン搭載のE型と比較できます。',108:'アリソン搭載の双胴機。左右逆回転の4翅です。マーリン搭載のB型と比較できます。',100:'固定脚の九九式襲撃機。ハ26-IIと3翅プロペラの組み合わせです。',101:'試作1号機。ハ211-Iを2基搭載し、排気タービンと与圧室は未装備と想定しています。',102:'疾風の誉を金星に換装し、百式司偵三型の3翅プロペラを組み合わせた試作機です。',104:'高速研究機「研三」。輸入DB 601 A改の純メタノール噴射と冷却ファン音を想定。噴射OFFで比較できます。',97:'計画仕様の推定音。ハ145の気筒数、排気量や4翅プロペラの諸元は仮定を含みます。',98:'ハ112-IIの双発機。左右の回転差によるうなりを操縦席で聴き比べられます。',99:'誉二一型に直径3.5 mの3翅を組み合わせた設定です。疾風と紫電改は4翅です。',95:'CAFの復元零戦。ロシアと米国で復元された機体で、栄からP&W製エンジンに換装しています。',96:'米国テキサスで製作された隼のレプリカ。P&W製ツインワスプを搭載しています。',94:'グリフォン88と3＋3翅の二重反転プロペラ。スピットファイア Mk 24は5翅です。',93:'War ThunderのDB 605 AM・MW 50仕様を参考にした推定音です。噴射OFFで比較できます。',92:'G.55のDB 605系から大排気量のDB 603 Aに換装した試作機です。',71:'離陸時は水噴射が自動で作動します。OFFでP-51Dと比較できます。',86:'液冷倒立V16。60度と30度が交互に来る不等間隔点火を想定しています。',87:'高速試験時の水噴射仕様。機首冷却ファンとCH-5ターボを想定しています。',88:'1号機の大径4翅。2号機と同じ過給条件で比較できます。',89:'2号機の3＋3翅二重反転。エンジンの枝番には諸説があり、1号機と同じ出力設定です。',90:'水噴射とCH-5ターボを備えた高速型。P-47D-28と比較できます。',82:'金星六二型を搭載した試作機です。',74:'アツタ2基を共通軸で結合し、1組の6翅プロペラを駆動する想定です。',75:'試作機の排気タービンと冷却ファンをモデル化しています。',77:'未成の計画機です。誉四二型と4翅プロペラを想定しています。',67:'左右で逆方向に回る3翅プロペラと、各エンジンの排気タービンを再現しています。'})[p.id]||''))
  cabin()
  if(!auto)restart()
+}
+function renderAircraft(p){
+ const list=fleet.map((q,j)=>[j,q]).filter(([,q])=>q.country===p.country)
+ options('plane',list.map(([j,q])=>[j,lang==="en"?q.en:q.name]))
+ $('plane').value=index
+ Array.from($('countries').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===p.country))
+ text('fleetCount',lang==='en'?tr(countries[p.country])+' · '+list.length+' / '+fleet.length+' total':countries[p.country]+'　'+list.length+' 機  /  全'+fleet.length+'設定')
+ text('model','#'+String(p.id).padStart(2,'0')+'  '+p.en.toUpperCase())
+ text('title',lang==='en'?p.en:p.name)
+ text('spec',lang==='en'?(p.id===105?'Ha-201 · 2 × Ha-40 V12 · 3+3 blades':engineName(p)+' · '+p.num+' × '+p.cyl+' cyl · '+([63,89,94,111,138].includes(p.id)?'3+3':p.prop)+' blades'):p.id===105?'ハ201　ハ40（12気筒）× 2基　3＋3翅':p.motor+'　'+p.cyl+'気筒 × '+p.num+'基　'+([63,89,94,111,138].includes(p.id)?'3＋3':p.prop)+'翅')
+ options('fault',[[0,'正常'],[1,'整備不良'],[2,p.num===1?'被弾':[15,105].includes(p.id)?'後部被弾':'右側被弾'],...(p.num>1?[[3,[15,105].includes(p.id)?'前部被弾':'左側被弾']]:[])])
+ text('advice',lang==='en'?englishNotes(p):(p.id===78?'6翅の計画案です。':p.id===76?'試作時の4翅仕様です。':'')+(p.open?'開放式操縦席です。':p.press?(p.id===137?'左のマーリン77で単座与圧室に給気。右はマーリン76。':p.id===116?'DB 606搭載試作機を参考にした比較用の仮想仕様。':p.id===117?'DB 605を2基ずつ連結し、左右の4翅を駆動します。':p.id===112?'補助ジェットのない推進式6発。回転数は左翼端から順に表示します。':p.id===113?'地上試験用の36気筒を6基積んだ架空の換装例です。':p.id===109?'倒立V12と排気タービンを備えた試作機。与圧を想定。':p.id===103?'単座与圧室の給気音を再現。':'')+'窓を開けるには与圧を解除して、気圧差がなくなるまでお待ちください。':p.num===6?'計画機の推定音です。6基の回転数は左翼端から順に表示します。':({134:'X型24気筒のヴァルチャーV。タイフーンのH型24気筒と比較できます。',135:'X型24気筒を左右に搭載。改修後の回転制限を想定。ランカスターはマーリン4基です。',136:'H型24気筒と直径4.27 mの3翅。MB.5はグリフォンと二重反転プロペラです。',138:'後期の直径3.81 m、デ・ハビランド製二重反転プロペラを想定。',139:'セントーラスIXとロートル4翅。テンペストMk IIやシーフューリーと比較できます。',129:'マーリンIIとワッツ製木製固定2翅。後期の3翅と低音の間隔を比較できます。',130:'マーリンIIIとロートル3翅。スピットファイアMk Iaと同系の発動機です。',131:'マーリンXXと3翅。ランカスターと同型の発動機を単発で聴けます。',132:'セイバーIIAの3翅仕様。次の4翅仕様と機体振動を比較できます。',133:'セイバーIIAの4翅仕様。次のテンペストMk VはセイバーIIBです。',128:'スペイン製のBf 109系。マーリン500-45とロートル4翅を搭載。',125:'ユモ211 Dと直径3.4 mのVS 5。急降下サイレンなし。',126:'ユモ211 J-2を想定。B-2と同じく急降下サイレンなし。',127:'DB 601 Aa搭載説を採用。Bf 109 E-4と同系の倒立V12です。',122:'ブラモ323 R-2は単列星型9気筒。4基の回転数を左翼端から順に表示します。',123:'H-6後期のユモ211 F-2と幅広の木製3翅を想定。Me 264のユモ仕様は4発です。',124:'ユモ210 Cの小型倒立V12と2翅。ドイツ機最初の単発設定です。',114:'Fw 190 A-8と同じBMW 801 D-2を載せた仮想比較です。実機仕様はE-1を選択。',115:'爆撃機向けのBMW 801 G-2。D-2比較仕様より低いプロペラ回転数を想定。',118:'DB 605を2基ずつ連結したDB 610。左右の4翅は直径約4.52 mです。',119:'試作1号機の初期仕様。液冷倒立V12を4基搭載。BMW換装後と比較できます。',120:'試作1号機の空冷星型換装後。ユモ搭載時と同じ機体共振を想定。',121:'マーリンXXを4基搭載。左翼端から順に3翅プロペラの各発動機回転数を表示します。',110:'小排気量の空冷倒立V12を左右に搭載した練習機です。',111:'操縦席後方の24気筒から2本の軸を介して二重反転プロペラを駆動。左右の列は交互に点火します。',105:'回転数は前部・後部エンジンの順。前部が後方の固定ピッチ、後部が前方の可変ピッチプロペラを駆動します。',106:'夜間戦闘機型。栄二一型を左右に搭載し、同じ方向に回る3翅を駆動します。',107:'マーリン搭載の双胴機。左右逆回転の4翅です。アリソン搭載のE型と比較できます。',108:'アリソン搭載の双胴機。左右逆回転の4翅です。マーリン搭載のB型と比較できます。',100:'固定脚の九九式襲撃機。ハ26-IIと3翅プロペラの組み合わせです。',101:'試作1号機。ハ211-Iを2基搭載し、排気タービンと与圧室は未装備と想定しています。',102:'疾風の誉を金星に換装し、百式司偵三型の3翅プロペラを組み合わせた試作機です。',104:'高速研究機「研三」。輸入DB 601 A改の純メタノール噴射と冷却ファン音を想定。噴射OFFで比較できます。',97:'計画仕様の推定音。ハ145の気筒数、排気量や4翅プロペラの諸元は仮定を含みます。',98:'ハ112-IIの双発機。左右の回転差によるうなりを操縦席で聴き比べられます。',99:'誉二一型に直径3.5 mの3翅を組み合わせた設定です。疾風と紫電改は4翅です。',95:'CAFの復元零戦。ロシアと米国で復元された機体で、栄からP&W製エンジンに換装しています。',96:'米国テキサスで製作された隼のレプリカ。P&W製ツインワスプを搭載しています。',94:'グリフォン88と3＋3翅の二重反転プロペラ。スピットファイア Mk 24は5翅です。',93:'War ThunderのDB 605 AM・MW 50仕様を参考にした推定音です。噴射OFFで比較できます。',92:'G.55のDB 605系から大排気量のDB 603 Aに換装した試作機です。',71:'離陸時は水噴射が自動で作動します。OFFでP-51Dと比較できます。',86:'液冷倒立V16。60度と30度が交互に来る不等間隔点火を想定しています。',87:'高速試験時の水噴射仕様。機首冷却ファンとCH-5ターボを想定しています。',88:'1号機の大径4翅。2号機と同じ過給条件で比較できます。',89:'2号機の3＋3翅二重反転。エンジンの枝番には諸説があり、1号機と同じ出力設定です。',90:'水噴射とCH-5ターボを備えた高速型。P-47D-28と比較できます。',82:'金星六二型を搭載した試作機です。',74:'アツタ2基を共通軸で結合し、1組の6翅プロペラを駆動する想定です。',75:'試作機の排気タービンと冷却ファンをモデル化しています。',77:'未成の計画機です。誉四二型と4翅プロペラを想定しています。',67:'左右で逆方向に回る3翅プロペラと、各エンジンの排気タービンを再現しています。'})[p.id]||''))
 }
 function cabin(){
  const p=fleet[index],off=num('mic')!==2
@@ -47,7 +60,7 @@ function cabin(){
  $('micInfo').hidden=pos<0
  if(pos>=0){
   const m=[10,50,100,500,100,100][pos]
-  text('micInfo','機体に追従 ・ '+(pos===4?'背面側':pos===5?'腹面側':'尾部側')+' '+m+' m ・ 音の遅れ 約'+Math.round(m/343*1000)+' ms')
+  text('micInfo',lang==='en'?'Following · '+(pos===4?'Above':pos===5?'Below':'Rear')+' '+m+' m · Delay ≈ '+Math.round(m/343*1000)+' ms':'機体に追従 ・ '+(pos===4?'背面側':pos===5?'腹面側':'尾部側')+' '+m+' m ・ 音の遅れ 約'+Math.round(m/343*1000)+' ms')
  }
  for(const id of ['vib','wind','air'])$(id).disabled=off
  $('seal').disabled=off||num('window')!==0
@@ -109,7 +122,7 @@ function finish(){
  for(const [i,x] of [[20,1],[22,2],[32,4],[34,16]])h.setUint16(i,x,true)
  if(saved)URL.revokeObjectURL(saved)
  saved=URL.createObjectURL(new Blob([h.buffer,...pcm],{type:'audio/wav'}))
- const a=document.createElement('a');a.href=saved;a.download='Flight-'+Date.now()+'.wav';a.textContent='↓ WAVを保存（'+(len/192000).toFixed(1)+' 秒）'
+ const a=document.createElement('a');a.href=saved;a.download='Flight-'+Date.now()+'.wav';a.dataset.ja='↓ WAVを保存（'+(len/192000).toFixed(1)+' 秒）';a.textContent=tr(a.dataset.ja)
  $('save').replaceChildren(a);pcm=[]
 }
 async function play(){
@@ -196,6 +209,35 @@ click('rec',()=>{
  recording=true;pcm=[];set('rec',true);node.port.postMessage({record:true});text('rec','■ 停止')
 })
 
+bindLabels()
+function renderLanguage(){
+ document.documentElement.lang=lang
+ $('language').value=lang
+ for(const refresh of bindings)refresh()
+ for(const [id,s] of translated)$(id).textContent=tr(s)
+ const link=$('save').querySelector('a')
+ if(link)link.textContent=tr(link.dataset.ja)
+}
+$('language').onchange=()=>{
+ lang=$('language').value
+ try{localStorage.setItem(languageKey,lang)}catch{}
+ const url=new URL(location.href)
+ if(url.searchParams.has('lang')){
+  url.searchParams.set('lang',lang)
+  history.replaceState(null,'',url)
+ }
+ const fault=num('fault'),disabled=$('window').disabled,locked=$('seal').disabled
+ renderLanguage()
+ renderAircraft(fleet[index])
+ $('fault').value=fault
+ showInjection(injecting)
+ cabin()
+ $('window').disabled=disabled
+ $('seal').disabled=locked
+}
+text('play',$('play').textContent)
+text('rec',$('rec').textContent)
+renderLanguage()
 choose(index)
 document.addEventListener('keydown',e=>{
  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('select,input')||e.key===' '&&e.target.matches('button,summary'))return

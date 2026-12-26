@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 15
+# Firing Order 航空機編 Web 16
 
 Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全137設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-15-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-16-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -23,6 +23,9 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 1回以上のLIMIT、上昇中の回転停止、区間進行の異常、非有限値、区間全体の無音、検査漏れ、対象Wasmの不一致で配布用ZIPの作成を中止します。
 単独試験は node check-climb.cjs です。climb-report.json で stage -1 は始動、0 は離陸、1 は上昇、rapid 1 はスクランブル、lite 1 は軽量を示します。
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
+
+## Web 16 日本語・英語
+ヘッダーで言語を選択。選択はブラウザーに保存されます。?lang=en または ?lang=ja を付けると指定した言語で開きます。指定がなければ保存した言語、ブラウザー言語の順に使用します。
 
 ## Web 15 英国機6機
 - ?id=134 Hawker Tornado　ヴァルチャーV、X型24気筒、3翅。3,000 rpmを上限に設定。
