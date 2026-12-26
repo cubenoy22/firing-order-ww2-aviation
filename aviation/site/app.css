@@ -25,3 +25,10 @@ html:lang(en) .cap{letter-spacing:.04em}
  html:lang(en) .strip{font-size:12px;flex-wrap:wrap}
  html:lang(en) #play{font-size:14px}
 }
+
+#flyby{margin-top:12px;padding:12px 0 0;border-top:1px solid var(--edge);color:var(--mute);font-size:12px}
+#flyby strong,#passPosition{color:var(--teal)}
+#passPosition,#passDelay{font:13px var(--mono)}
+#passHint{line-height:1.5;margin-top:7px}
+.passTrack{height:14px;position:relative;margin:9px 6px 5px;background:linear-gradient(var(--gold),var(--gold)) center/2px 100% no-repeat,linear-gradient(var(--edge),var(--edge)) center/100% 2px no-repeat,repeating-linear-gradient(to right,var(--edge) 0 1px,transparent 1px 12.5%) center/100% 8px no-repeat}
+#passDot{position:absolute;top:2px;left:12.5%;width:10px;height:10px;border-radius:50%;background:var(--teal);transform:translateX(-50%);box-shadow:0 0 9px #81ddca77}

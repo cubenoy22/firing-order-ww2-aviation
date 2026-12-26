@@ -15,7 +15,7 @@ function supply(m){
   }
   const t=performance.now(), n=2048,b=new Float32Array(n*2)
   for(let i=0;i<n;i+=512)b.set(view(api.render(512,config.power),1024),i*2)
-  const state=Array.from(view(api.status(),25))
+  const state=Array.from(view(api.status(),31))
   if(!state.every(Number.isFinite))throw Error('数値エラー。軽量モードで再始動してください')
   next=Boolean(state[13])
   for (let i=0;i<n;i++) {

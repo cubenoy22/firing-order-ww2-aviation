@@ -43,9 +43,56 @@ for(const lite of [1,0]){
 select(112,2,1)
 render(48000*7)
 api.control(10,1)
-for(let m of [0,11,12,13,14,15,16,3,7,13,2,1,16,10,14,0]){
+for(let m of [0,11,12,13,14,15,16,3,4,5,6,7,8,9,10,17,18,19,13,2,1,16,10,14,0]){
  api.control(0,m)
  const x=render(24000)
  for(let j=0;j<x.length;j+=4800)assert(measure(x.subarray(j,j+4800))[0]>.00001)
 }
 console.log('PASS follow microphones')
+
+// Straight passes use source time. Check delay, mirror path, pan, distance
+// and changing pitch direction without assuming a fixed aircraft RPM.
+for(const [mic,height,lite] of [[17,30,0],[18,60,1],[19,100,1]]){
+ api.selectPlane(fleet.indexOf(16),1,0,0,lite)
+ api.control(0,mic)
+ render(48000*4)
+ api.control(10,1)
+ // Select the dive directly, with four changes from takeoff.
+ for(let i=0;i<4;i++)api.control(10,1)
+ let before=0,after=0,near=0,far=0,previous,minDelay=Infinity
+ const pan=[0,0,0,0], travel=[-300]
+ // Integrate reported speeds independently. Each ray has its own emission time.
+ // The DSP interpolates over 32 frames from the preceding geometry update.
+ function sourceX(frame){
+  if(frame<=0)return -300
+  const k=Math.floor(frame/512),f=frame/512-k
+  const x=travel[k]+(travel[k+1]-travel[k])*f
+  return x-800*Math.floor((x+400)/800)
+ }
+ for(let t=0;t<48000*6;t+=512){
+  const b=render(Math.min(512,48000*6-t)),s=view(api.status(),31)
+  const x=s[28],lag=s[29],echo=s[30]
+  minDelay=Math.min(lag,minDelay)
+  const n=b.length/2, end=t+n
+  travel.push(travel.at(-1)+s[8]*512/48000/3.6)
+  assert(Math.abs(x-sourceX(end-lag*48))<.01,[mic,t,x])
+  for(const [ms,h] of [[lag,height],[lag+echo,height+3]]){
+   const pos=sourceX(end-32-ms*48)
+   assert(Math.abs(ms-Math.hypot(pos,h)*1000/343)<.01,[mic,t,ms,h,pos])
+  }
+  assert(echo>0 && lag<1300)
+  if(previous && x>-180 && x<180 && Math.abs(x)>40){
+   const rate=(lag-previous)*48/512
+   if(x<0){assert(rate<0);before++}else{assert(rate>0);after++}
+   const j=x<0?0:2
+   for(let k=0;k<b.length;k++)pan[j+k%2]+=b[k]**2
+  }
+  if(Math.abs(x)<25)near=Math.max(near,measure(b)[0])
+  if(Math.abs(x)>250)far=Math.max(far,measure(b)[0])
+  previous=lag
+ }
+ assert(before>10 && after>10 && near>far,[mic,before,after,near,far])
+ assert(pan[0]>pan[1] && pan[3]>pan[2])
+ assert(Math.abs(minDelay-height*1000/343)<.2)
+ console.log('PASS flyby',height,minDelay,near,far)
+}

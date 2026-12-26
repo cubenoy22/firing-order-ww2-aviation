@@ -25,6 +25,7 @@ const english={
  '与圧':'Pressurization','操作方法とモデルについて':'Controls and sound model','非公式航空機版':'Unofficial aircraft edition',
  '離陸':'Takeoff','上昇':'Climb','巡航':'Cruise','降下':'Descent','着陸':'Landing','地上走行':'Taxi','急上昇':'Rapid climb','縦旋回':'Vertical turn','横旋回':'Level turn','急降下':'Dive','引き起こし':'Pullout','進入':'Approach',
  '正常':'Normal','整備不良':'Poor maintenance','被弾':'Battle damage','後部被弾':'Rear hit','右側被弾':'Right hit','前部被弾':'Front hit','左側被弾':'Left hit',
+ '低空フライバイ':'Low flyby','接近':'Approach','離脱':'Departure',
  '地上から観測':'Ground observer','Ⅱ　一時停止':'Ⅱ Pause','▶　再開':'▶ Resume','■ 停止':'■ Stop',
  '純メタノール噴射':'Methanol injection','水噴射':'Water injection','MW 50 水メタノール噴射':'MW 50 injection',
  '再生エラー。ページを再読み込みしてください。':'Playback failed. Reload the page.',
@@ -85,11 +86,11 @@ function engineName(p){
  const parts={'ハ':'Ha-','乙':'b','寿':'Kotobuki ','栄':'Sakae ','護':'Mamoru ','火星':'Kasei ','金星':'Kinsei ','アツタ':'Atsuta ','瑞星':'Zuisei','誉':'Homare ','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','型':'','改':'modified','甲':'a','ル':'Ru','（推定）':' (estimated)','（アツタ双子式）':' (twin Atsuta)'}
  return p.motor.replace(/（アツタ双子式）|（推定）|アツタ|金星|火星|瑞星|[ハ乙寿栄護誉一二三四五六型改甲ル]/g,x=>parts[x]).replace(/ +/g,' ').trim()
 }
-function tr(s){
- if(lang==='ja'||typeof s!=='string')return s
+function tr(s,language=lang){
+ if(language==='ja'||typeof s!=='string')return s
  if(english[s])return english[s]
- const m=s.match(/^(地上|旋回|後方|上方|下方) (\d+ m)$/)
- if(m)return ({地上:'Ground',旋回:'Orbit',後方:'Rear',上方:'Above',下方:'Below'})[m[1]]+' '+m[2]
+ const m=s.match(/^(低空|地上|旋回|後方|上方|下方) (\d+ m)$/)
+ if(m)return ({低空:'Flyby',地上:'Ground',旋回:'Orbit',後方:'Rear',上方:'Above',下方:'Below'})[m[1]]+' '+m[2]
  return s.replace(/^(.*)  HOLD$/,(_,stage)=>(english[stage]||stage)+'  HOLD')
   .replace('与圧中','Pressurized').replace('減圧','Venting')
   .replace('音声バッファ不足 × ','Buffer underruns × ').replace('軽量モードをお試しください。','Try Lite mode.').replace('ほかの処理を減らしてください。','Reduce background activity.')
@@ -103,7 +104,7 @@ function bindLabels(){
   if(!/[ぁ-龠]/.test(n.data)||n.parentElement.closest('#language,#phase,#wm,#seal,#play,#rec'))continue
   const ja=n.data
   const help=Array.from(document.querySelectorAll('details p')).indexOf(n.parentElement)
-  const en=help>=0?helpEn[help]:ja.replace('非公式航空機版','Unofficial aircraft edition').replace(ja.trim(),tr(ja.trim()))
+  const en=help>=0?helpEn[help]:ja.replace('非公式航空機版','Unofficial aircraft edition').replace(ja.trim(),tr(ja.trim(),'en'))
   bindings.push(()=>{n.data=lang==='en'?en:ja})
  }
  for(const el of document.querySelectorAll('[aria-label],optgroup')){

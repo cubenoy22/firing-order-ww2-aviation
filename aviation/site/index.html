@@ -6,7 +6,7 @@
 <link rel="icon" href="icon.svg">
 <title>Firing Order ｜ 航空機エンジン試聴室</title>
 <link rel="stylesheet" href="app.css">
-<header><div class="brand"><svg width="41" height="34" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 10h12l10 17 10-17h12M5 16h7l6 10m25-10h-7l-6 10"/><circle cx="24" cy="11" r="6"/></svg> FIRING ORDER</div><div class="version">AIRCRAFT &nbsp; / &nbsp; WEB 18</div><select id="language" aria-label="Language / 言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select></header>
+<header><div class="brand"><svg width="41" height="34" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 10h12l10 17 10-17h12M5 16h7l6 10m25-10h-7l-6 10"/><circle cx="24" cy="11" r="6"/></svg> FIRING ORDER</div><div class="version">AIRCRAFT &nbsp; / &nbsp; WEB 19</div><select id="language" aria-label="Language / 言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select></header>
 <main>
 <section class="fleet">
 <div class="cap"><span>01 &nbsp; AIRCRAFT</span><span id="fleetCount">137 PRESETS</span></div>
@@ -41,7 +41,7 @@
 <section class="card">
 <div class="cap"><span>03 &nbsp; SOUND</span><span id="cpu">WASM</span></div>
 <div class="fields">
-<label>マイク<select id="mic"><option value="2">操縦席</option><option value="0">機外</option><option value="1">エンジン近接</option><optgroup label="機体に追従"><option value="11">後方 10 m</option><option value="12">後方 50 m</option><option value="13">後方 100 m</option><option value="14">後方 500 m</option><option value="15">上方 100 m</option><option value="16">下方 100 m</option></optgroup></select></label>
+<label>マイク<select id="mic"><option value="2">操縦席</option><option value="0">機外</option><option value="1">エンジン近接</option><optgroup label="低空フライバイ"><option value="17">低空 30 m</option><option value="18">低空 60 m</option><option value="19">低空 100 m</option></optgroup><optgroup label="機体に追従"><option value="11">後方 10 m</option><option value="12">後方 50 m</option><option value="13">後方 100 m</option><option value="14">後方 500 m</option><option value="15">上方 100 m</option><option value="16">下方 100 m</option></optgroup></select></label>
 <label>演算モード<select id="quality"><option value="0" selected>精密 ・ PC版相当</option><option value="1">軽量 ・ モバイル</option></select></label>
 <label>低音<select id="bass"></select></label>
 <label>機体振動<select id="vib"></select></label>
@@ -51,6 +51,12 @@
 <label>エンジン状態<select id="fault"></select></label>
 </div>
 <div class="line row"><button id="ignition" disabled>E　点火 切 / 入</button></div><div class="line row" id="opts"><button id="wm" aria-pressed="false">水メタノール噴射</button><button id="seal" aria-pressed="true">与圧</button></div>
+<div id="flyby" hidden>
+ <div class="line"><strong id="passName"></strong><span id="passDelay"></span></div>
+ <div class="passTrack" aria-hidden="true"><i id="passDot"></i></div>
+ <div class="line"><span>接近</span><b id="passPosition"></b><span>離脱</span></div>
+ <div id="passHint"></div>
+</div>
 <div class="note" id="micInfo" hidden></div><div class="note" id="advice"></div>
 </section></aside>
 </section>
