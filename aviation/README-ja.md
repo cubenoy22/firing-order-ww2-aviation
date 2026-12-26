@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 16
+# Firing Order 航空機編 Web 17
 
 Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全137設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-16-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-17-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -23,6 +23,12 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 1回以上のLIMIT、上昇中の回転停止、区間進行の異常、非有限値、区間全体の無音、検査漏れ、対象Wasmの不一致で配布用ZIPの作成を中止します。
 単独試験は node check-climb.cjs です。climb-report.json で stage -1 は始動、0 は離陸、1 は上昇、rapid 1 はスクランブル、lite 1 は軽量を示します。
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
+
+## Web 17 T-6 テキサンのプロペラ音
+
+T-6のみ、プロペラの回転周速と飛行区間の速度を合成し、高度から推定した音速で割って翼端マッハ数を求めます。マッハ0.78を超えると、羽根の通過周期を保ったまま高調波を徐々に強めます。手動で飛行経路が無効な場合は海面静止として計算します。
+
+直結2枚、直径は[FAA A-2-575](https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=.PDF&FileName=AT-6+Aircraft+Information-Master.PDF&ID=40452197#page=3)の最大径9フィート1インチ（2.7686 m）を採用しました。区間速度を軸方向の対気速度とみなし、誘導流や迎角の影響は省略しています。[NASAの飛行試験](https://ntrs.nasa.gov/citations/19890016304)で報告された高調波の傾向を参考にした合成音で、変化の開始点や強さは試作用に設定しています。エンジンの出力と過給圧の計算は従来どおりです。
 
 ## Web 16 日本語・英語
 ヘッダーで言語を選択。選択はブラウザーに保存されます。?lang=en または ?lang=ja を付けると指定した言語で開きます。指定がなければ保存した言語、ブラウザー言語の順に使用します。

@@ -13,7 +13,8 @@ if(isMainThread){
  if(rows.length!==api.count()||!rows.length)throw Error('fleet size')
  const jobs=[]
  for(let i=0;i<rows.length;i++){
-  const a=new Float32Array(api.memory.buffer,api.meta(i),9),p=rows[i]
+  const a=new Float32Array(api.memory.buffer,api.meta(i),10),p=rows[i]
+  if(!!a[9] !== (p.id===2))throw Error("Unexpected helical propeller setting for "+p.id)
   if(a[1]!==p.cyl||a[3]!==p.prop||!!a[8]!==p.press||a[0]!==p.id||a[2]!==p.num||a[4]!==p.rpm||!!a[6]!==p.wm)throw Error('metadata '+p.id)
   for(const lite of [0,1])for(const rapid of [0,1])jobs.push({i,id:p.id,num:p.num,rapid,lite})
  }

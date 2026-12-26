@@ -11,6 +11,7 @@ API(meta) float* meta(int i){
     const auto& s=planes.at(i);
     stat[0]=s.aircraftId; stat[1]=s.cyl.size(); stat[2]=s.six?6:s.four?4:s.wingTwin||s.tandem?2:1;
     stat[3]=s.propBlades;stat[4]=s.redline;stat[5]=s.litres;stat[6]=s.wetBoost;stat[7]=s.openCockpit;stat[8]=s.pressurized;
+    stat[9]=s.helicalProp;
     return stat;
 }
 API(selectPlane) void selectPlane(int i,int rapid,int length,int tour,int lite){
