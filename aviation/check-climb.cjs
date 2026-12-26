@@ -13,7 +13,8 @@ if(isMainThread){
  if(rows.length!==api.count()||!rows.length)throw Error('fleet size')
  const jobs=[]
  for(let i=0;i<rows.length;i++){
-  const a=new Float32Array(api.memory.buffer,api.meta(i),10),p=rows[i]
+  const a=new Float32Array(api.memory.buffer,api.meta(i),11),p=rows[i]
+  if(!!a[10] !== [36,46].includes(p.id))throw Error("Unexpected centrifugal drive for "+p.id)
   if(!!a[9] !== (p.id===2))throw Error("Unexpected helical propeller setting for "+p.id)
   if(a[1]!==p.cyl||a[3]!==p.prop||!!a[8]!==p.press||a[0]!==p.id||a[2]!==p.num||a[4]!==p.rpm||!!a[6]!==p.wm)throw Error('metadata '+p.id)
   for(const lite of [0,1])for(const rapid of [0,1])jobs.push({i,id:p.id,num:p.num,rapid,lite})
@@ -44,14 +45,20 @@ if(isMainThread){
   const {i,num,rapid,lite}=job
   api.selectPlane(i,rapid,0,0,lite);api.control(6,2);api.control(0,2)
   const slots=num===1?[0]:num===2?[0,5]:num===4?[0,2,3,5]:[0,1,2,3,4,5]
-  let prev=0,pass=true,legs=[]
+  let prev=0,pass=true,legs=[],gear=0,shifts=0,ratio=0
   for(let stage=-1;stage<=1;stage++){
    let peak=0,low=1e6,energy=0,inj=0,s
    for(let n=0;n<480000;n+=512){
     const size=Math.min(512,480000-n)
     const audio=new Float32Array(api.memory.buffer,api.render(size,0),size*2)
     for(let k=0;k<audio.length;k++)energy+=audio[k]*audio[k]
-    s=new Float32Array(api.memory.buffer,api.status(),24)
+    s=new Float32Array(api.memory.buffer,api.status(),28)
+    if(job.id===36||job.id===46){
+     if(gear && gear!==s[24])shifts++
+     gear=s[24];ratio=s[25]
+     const expected=job.id===36 && s[9]>=2000?2:1
+     if(gear!==expected||s[25]<=0||s[26]<=0)pass=false
+    }
     inj=Math.max(inj,s[17]);if(n+size<480000&&s[10]!==stage)throw Error('stage '+s[10])
     for(const k of slots){peak=Math.max(peak,s[k]);low=Math.min(low,s[k])}
     if(!s.every(Number.isFinite)||s[20])pass=false
@@ -61,6 +68,8 @@ if(isMainThread){
    if([93,98,99,102,104].includes(job.id)&&stage>=0&&inj<.9)pass=false
    legs.push({stage,inj,peak:Math.round(peak),min:Math.round(low),cuts})
   }
-  parentPort.postMessage({...job,pass,legs})
+  if(job.id===36 && (shifts!==1 || Math.abs(ratio-10)>.001))pass=false
+  if(job.id===46 && (shifts!==0 || Math.abs(ratio-6.39)>.001))pass=false
+  parentPort.postMessage({...job,pass,legs,shifts})
  })
 }

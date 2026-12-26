@@ -19,6 +19,7 @@ def verify(report,binary,fleet):
     if expected:raise ValueError('Missing tests')
 def release(out,run=True):
     if run:subprocess.run(['node',str(root/'check-mics.cjs')],check=True)
+    if run:subprocess.run(['node',str(root/'check-shift.cjs')],check=True)
     if run:subprocess.run(['node',str(root/'check-climb.cjs')],check=True)
     files={n:(site/n).read_bytes() for n in names}
     fleet=json.loads(files['fleet.js'].decode('utf8').strip()[12:-1])

@@ -11,7 +11,7 @@ API(meta) float* meta(int i){
     const auto& s=planes.at(i);
     stat[0]=s.aircraftId; stat[1]=s.cyl.size(); stat[2]=s.six?6:s.four?4:s.wingTwin||s.tandem?2:1;
     stat[3]=s.propBlades;stat[4]=s.redline;stat[5]=s.litres;stat[6]=s.wetBoost;stat[7]=s.openCockpit;stat[8]=s.pressurized;
-    stat[9]=s.helicalProp;
+    stat[9]=s.helicalProp;stat[10]=s.blown==Blown::Centrifugal;
     return stat;
 }
 API(selectPlane) void selectPlane(int i,int rapid,int length,int tour,int lite){
@@ -55,5 +55,7 @@ API(status) float* status(){
     stat[10]=path.starting?-1:path.index;stat[11]=path.progress();stat[12]=path.lap;stat[13]=path.advance;
     stat[14]=studio->cabinKpa.load();stat[15]=studio->ambientKpa.load();stat[16]=studio->opened.load();
     stat[17]=t.injection;stat[18]=path.duration();stat[19]=t.running;stat[20]=t.limiter;stat[21]=t.rearCuts;stat[22]=t.cuts;stat[23]=engine->allLimitEvents();
+    stat[24]=engine->compressorGear();stat[25]=engine->compressorRatio();
+    stat[26]=t.map;stat[27]=t.boost;
     return stat;
 }

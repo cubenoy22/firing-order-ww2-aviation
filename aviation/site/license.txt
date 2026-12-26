@@ -21,7 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Flight Web 17 — unofficial aircraft adaptation, based on Meenic/firing-order.
+Flight Web 18 — unofficial aircraft adaptation, based on Meenic/firing-order.
 
 Compiler runtime and standard libraries
 Copyright 2018 The Emscripten Authors. All rights reserved.
