@@ -241,6 +241,7 @@ struct EngineSpec {
     bool openCockpit=false;
     bool innerCollectors=false; // VK-107: inner six-into-one acoustic paths
     double propSwish = 1.6;
+    bool helicalProp = false; // Opt in only for tuned aircraft.
     double propDiameter = 0; // metres, zero keeps the original RPM model
     std::string name, blurb;
     Kind   kind = Kind::FourStroke;
@@ -314,6 +315,19 @@ static const char* conditionLabel(Condition mode, bool twin) {
 class Engine {
 public:
     EngineSpec spec;
+
+    // Approximate axial speed by scene TAS. No induced flow or incidence correction.
+    void setPropFlight(double kmh, double altitude) {
+        if (!spec.helicalProp) return;
+        const double axial = kmh / 3.6;
+        axialSquared = axial * axial;
+        const double kelvin = 288.15 - 0.0065 * clampd(altitude, 0, 11000);
+        soundSpeedSquared = 1.4 * 287.05 * kelvin;
+    }
+    double tipMach(double angularSpeed) const {
+        const double u = angularSpeed * spec.propGear * spec.propDiameter * 0.5;
+        return std::sqrt((u*u + axialSquared) / soundSpeedSquared);
+    }
 
     explicit Engine(const EngineSpec& s, bool calibrate = true) : spec(s) {
         SimulationClock clock(s.simRate);
@@ -714,6 +728,7 @@ private:
     double vel = 0, accel = 0, wheel = 0, slip = 0, tyreF = 0, gTop = 1, tcCut = 0, tcHeld = 0, showT = 0;
     bool   tcOn = true;
     double bovPhase = 0, bovT = 0, bovAmp = 0, lastThr = 0;
+    double axialSquared = 0, soundSpeedSquared = 1.4 * 287.05 * 288.15, tipEdge = 0;
     double phTurbo = 0, phBlower = 0, phGear = 0, phTooth = 0, phProp = 0, phHub = 0;
     OnePole bovLp, bovHp, propLp, propHp, whLp, roadLp, windLp, windHp, scrubLp;
     Biquad sq1, sq2;
@@ -1625,12 +1640,27 @@ private:
         if (phHub >= 1) phHub -= std::floor(phHub);
         phProp += omega / (2 * PI) * spec.propGear * spec.propBlades * DT;
         if (phProp >= 1) { phProp -= std::floor(phProp); wob = 0.18 * rng.bi(); }
-        const double w = 0.11 - 0.05 * clampd(n, 0, 1);                              // sharper near sonic tips
+        const double w = spec.helicalProp ? 0.11 - 0.065*n/(0.30+n) : 0.11 - 0.05 * clampd(n, 0, 1);
         // A small signed azimuthal component of blade loading at the wing root.
         // Keep axial pulse polarity and the blade passage frequency unchanged.
         const double tangential=spec.propHand ? 0.12*spec.propHand*spec.wingSide*std::sin(2*PI*phProp) : 0;
         const double x = (phProp - 0.5) / w, bump = -x * std::exp(-0.5 * x * x);
         const double swish = propHp.hp(propLp.lp(rng.bi())) * (0.35 + 1.4 * std::exp(-0.5 * x * x));
+        if (spec.helicalProp) {
+            // The broad pulse preserves the low orders. A narrow, zero-mean
+            // pulse adds upper harmonics near transonic speeds. Empirical
+            // voicing, not calibrated SPL or a shock-wave solution.
+            const double m = tipMach(omega);
+            const double excess = std::max(0.0, m - 0.78);
+            const double target = excess*excess / (0.0144 + excess*excess);
+            tipEdge += (target - tipEdge) * (DT * 40.0);
+            const double z = (phProp - 0.5) / (0.021 - 0.014 * tipEdge);
+            const double sharp = -z * std::exp(-0.5*z*z);
+            const double body = (bump + 2.6 * tipEdge * sharp) * (1+wob);
+            // Soft level curve with no abrupt plateau. Zero rotation stays silent.
+            const double level = 1.55 * n*n / (0.60 + n*n);
+            return (body + swish*spec.propSwish) * level * spec.propLevel * 1.3;
+        }
         // Additional broadband wake as the pusher blades cross the disturbed flow.
         const double wake = spec.pusher ? 0.45 * (1.0 + std::cos(4 * PI * phProp)) : 0;
         // Counter-rotating three-blade discs: delayed rear pulse and twice-BPF interaction.
@@ -1706,6 +1736,8 @@ static std::vector<EngineSpec> makeEngines() {
         s.exhaust = {{0.60, 0.120, 9000, 0.98}, {0.40, 0.120, 9000, 0.98}};
         s.steep = 1.1; s.crackle = 0.3; s.exNoise = 0.7; s.airHz = 3200; s.plenum = 10; s.runnerLen = 0.6;
         s.inLevel = 0.2; s.mechLevel = 0.22; s.propeller = true; s.propGear = 1.0; s.propBlades = 2; s.propLevel = 1.12;
+        // FAA A-2-575, Hamilton Standard 12D40 maximum diameter, 109 inches.
+        s.propDiameter = 2.7686; s.helicalProp = true;
         s.block = {{520, 1200, 2400}};
         s.pedalTime = 0.9;                            // a big lever, moved with care
     });
@@ -2163,6 +2195,7 @@ static std::vector<EngineSpec> makeEngines() {
         auto id=s.aircraftId;auto name=s.name,desc=s.blurb;
         s=*std::find_if(list.begin(),list.end(),[&](const auto& a){return a.aircraftId==base;});
         s.aircraftId=id;s.name=name;s.blurb=desc;
+        s.helicalProp=false; // Each airframe opts in after its propeller has been tuned.
         s.litres=disp;s.redline=rpm;s.propGear=ratio;s.propBlades=blades;s.propDiameter=dia;
         s.boostBar=boost;s.wetBoost=0;s.panelHz=panel;
         s.cyl=layout(even(cylinders),{0,1},{path*.76,path*1.23,path*.93,path*1.38,path*.83,path*1.14,path});
@@ -2242,6 +2275,7 @@ static std::vector<EngineSpec> makeEngines() {
         const auto key=s.aircraftId;auto name=s.name,blurb=s.blurb;
         s=*std::find_if(list.begin(),list.end(),[&](const auto& a){return a.aircraftId==id;});
         s.aircraftId=key;s.name=name;s.blurb=blurb;
+        s.helicalProp=false; // Each airframe opts in after its propeller has been tuned.
     };
     add(66,"F2A-3 Buffalo","Wright R-1820-40 Cyclone / 9 cyl / 3 blades",[&](EngineSpec& s){
         radial(s,2,9,29.88,2500,.6875,3,3.12,.46,.58,516);
@@ -3010,6 +3044,7 @@ public:
     void drive(Engine& e,const FlightPath& p,double throttle=0){
         e.setInjection(injectionMode==1 || (injectionMode==2 && p.active && !p.starting && p.index<2));
         flying=p.active; scene=flying?p.sample(e.spec):Scene{};
+        e.setPropFlight(scene.kmh, scene.altitude);
         e.setThrottle(flying?scene.power:throttle);
         motion.update(scene);
     }
