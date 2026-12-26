@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 17
+# Firing Order 航空機編 Web 18
 
 Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全137設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-17-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-18-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -23,6 +23,22 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 1回以上のLIMIT、上昇中の回転停止、区間進行の異常、非有限値、区間全体の無音、検査漏れ、対象Wasmの不一致で配布用ZIPの作成を中止します。
 単独試験は node check-climb.cjs です。climb-report.json で stage -1 は始動、0 は離陸、1 は上昇、rapid 1 はスクランブル、lite 1 は軽量を示します。
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
+
+## Web 18 遠心式過給機
+
+Yak-3 とスピットファイア F Mk IX の2機で、回転計の近くに過給機の変速段（S/C 1・2）を表示します。通常飛行・各10秒のYak-3は上昇開始から約7.4秒後に二速へ切り替わります。エンジン近接で吸気音の高さと、回転が一瞬落ちて戻る様子を聴き比べてください。
+
+| 機体 | 構成 | 増速比 | 二速へ | 一速へ |
+|---|---|---|---|---|
+| Yak-3（VK-105PF2） | 一段二速 | 7.85 / 10 | 2,000 m | 1,800 m |
+| スピットファイア F Mk IX（Merlin 61） | 二段二速 | 6.39 / 8.03 | 約6,401 m | 約5,791 m |
+
+- [Yak-3操縦資料の仏訳](https://www.thyzoon.fr/Avion/Yak3/PDF/Manuel_Yak-3.pdf#page=42)にある上昇時の操作を自動化しました。降下側は頻繁な切替を防ぐための仮設定です。増速比は[同系M-105の資料](https://ru.djvu.online/file/USXc5rMyc5KPq)からの推定です。
+- Merlin 61は[増速比の資料](https://airpages.ru/eng/mt/merlin02.shtml)と[操縦資料](https://www.aviatorsdatabase.com/wp-content/uploads/2013/07/Spitfire-MK-IXXI-and-XVI-Manual.pdf#page=10)の約21,000 ft / 19,000 ftを使用。現在の通常・スクランブル経路はこの高度に届かず、一速のままです。
+- 入口気圧を高度で補正し、段ごとの圧力上昇をインペラー回転数の二乗に応じて計算します。過給上限は既存設定を維持。精密モードは駆動負荷も計算し、軽量モードは変速時の回転変化を近似します。排気背圧や気温を含むエンジン全体の高度補正は未実装です。
+- 広帯域の吸気音に弱い羽根通過音を重ねます。音響用の羽根数12、切替時間0.36秒、圧力と負荷の係数は試聴用の推定値です。手動スロットルで経路が無効な場合は高度0 mとして計算します。
+
+単独の変速試験は node check-shift.cjs で実行します。精密・軽量で始動から通常降下まで進め、Yak-3の変速順と回転低下、精密時の吸気圧回復、Merlin 61の一速維持を確認します。
 
 ## Web 17 T-6 テキサンのプロペラ音
 

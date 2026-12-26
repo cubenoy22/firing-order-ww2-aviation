@@ -222,7 +222,11 @@ static inline double valveFlow(double Pc, double Tc, double V, double Pp, double
 // =============================================================================
 
 enum class Kind  { FourStroke, TwoStroke, Rotary };
-enum class Blown { None, Turbo, Roots };
+enum class Blown { None, Turbo, Roots, Centrifugal };
+struct Compressor {
+    double low=0, high=0, upM=0, downM=0;
+    int stages=1, blades=0; // effective blade count for the synthetic tone
+};
 enum class Valve { None, BlowOff, Flutter };
 
 struct CylSpec  { double fireDeg; int bank; double headerLen; int header; }; // header -1 = its own
@@ -269,6 +273,7 @@ struct EngineSpec {
     double runnerLen = 0.32, plenum = 3.0;       // metres, litres
     double ductLen = 0.45;
 
+    Compressor compressor;
     Blown  blown = Blown::None;
     double boostBar = 0, spool = 1.0, whistle = 1.0;
     Valve  bov = Valve::None;
@@ -327,6 +332,28 @@ public:
     double tipMach(double angularSpeed) const {
         const double u = angularSpeed * spec.propGear * spec.propDiameter * 0.5;
         return std::sqrt((u*u + axialSquared) / soundSpeedSquared);
+    }
+
+    // Scene altitude controls the simulated pilot/automatic selector, independently
+    // of observer height. Hysteresis prevents repeated shifts near the boundary.
+    void setCompressorAltitude(double metres) {
+        if (spec.blown != Blown::Centrifugal) return;
+        const auto& c = spec.compressor;
+        const bool next = highGear ? metres > c.downM : metres >= c.upM;
+        if (next != highGear) {
+            shiftFromGear = gearMix;
+            highGear = next;
+            shiftRemaining = shiftSeconds;
+        }
+        // ISA inlet pressure only. Exhaust back pressure remains unchanged.
+        inletRatio = std::pow(1 - clampd(metres,0,11000)/44330,5.255);
+    }
+    int compressorGear() const {
+        return spec.blown == Blown::Centrifugal ? (highGear ? 2 : 1) : 0;
+    }
+    double compressorRatio() const {
+        const auto& c = spec.compressor;
+        return c.low + (c.high-c.low)*gearMix;
     }
 
     explicit Engine(const EngineSpec& s, bool calibrate = true) : spec(s) {
@@ -537,6 +564,7 @@ public:
         const double n=rpm()/spec.redline;
         const bool hit=condition==Condition::Hit, worn=condition==Condition::Worn;
         double target=ignition ? (catchT>0?90:spec.idle*goal+(spec.redline*.97-spec.idle)*std::sqrt(thr)) : 0;
+        if(spec.blown==Blown::Centrifugal) target*=1-.035*unload-.008*gearMix;
         target*= (hit?.72:worn?.94:1.0)*(1+imbalance*.025)*(1.0+(1-spec.friction)*.27);
         if(spec.wetBoost>0)target*=1-.045*(1-injection)*thr;
         omega+=(target*PI/30-omega)*DT*(catchT>0?14:ignition?3.7/spec.pedalTime:1.32);
@@ -729,6 +757,11 @@ private:
     bool   tcOn = true;
     double bovPhase = 0, bovT = 0, bovAmp = 0, lastThr = 0;
     double axialSquared = 0, soundSpeedSquared = 1.4 * 287.05 * 288.15, tipEdge = 0;
+    bool highGear = false;
+    static constexpr double shiftSeconds = 0.36;
+    double inletRatio=1, gearMix=0, shiftFromGear=0, shiftRemaining=0;
+    double unload=0, impellerSpeed=0;
+    Rng compressorNoise{0x7a38d563u};
     double phTurbo = 0, phBlower = 0, phGear = 0, phTooth = 0, phProp = 0, phHub = 0;
     OnePole bovLp, bovHp, propLp, propHp, whLp, roadLp, windLp, windHp, scrubLp;
     Biquad sq1, sq2;
@@ -1038,6 +1071,25 @@ private:
                 if (spec.bov == Valve::BlowOff) turbo *= 0.8;
             }
             lastThr += (thrLP - lastThr) * DT * 9;
+        } else if (spec.blown == Blown::Centrifugal) {
+            const auto& c = spec.compressor;
+            shiftRemaining = std::max(0.0,shiftRemaining-DT);
+            const double f = smooth01(1-shiftRemaining/shiftSeconds);
+            gearMix = shiftFromGear + ((highGear ? 1.0 : 0.0)-shiftFromGear)*f;
+            unload = 4*f*(1-f);
+            // Normalized shaft speed, referenced to low gear at rated RPM.
+            impellerSpeed = (r/red)*compressorRatio()/c.low;
+            const double speed2 = impellerSpeed*impellerSpeed;
+            // Approximate stage pressure rise proportional to speed squared.
+            // Reserve headroom for altitude, then limit to the preset boost.
+            const double stageRise = (c.stages==2 ? 1.24 : 0.92)*speed2;
+            double pr = 1+stageRise;
+            if (c.stages==2) pr *= pr;
+            const double available = PATM*inletRatio*(pr-1);
+            const double ceiling = PATM*(1-inletRatio)+spec.boostBar*1e5;
+            const double rise = std::min(available,ceiling)*smooth01(thr*1.3)*(1-0.32*unload);
+            // boost is relative to the existing sea-level reference in stepIntake.
+            boost = PATM*(inletRatio-1)+rise;
         } else if (spec.blown == Blown::Roots) {
             double allowed = spec.boostBar;
             if (spec.wetBoost > 0) {
@@ -1107,7 +1159,7 @@ private:
         }
         c.Q = c.mf * fuelMix * clampd(eff, 0.1, 1.25) * c.trim * idleSpark;
         double adv = 9 + 17 * n + 6 * (1 - clampd(pPlenum / PATM, 0, 1)) - 6 * dil;
-        if (spec.boostBar > 0) adv -= 5 * boost / (spec.boostBar * 1e5);
+        if (spec.boostBar > 0) adv -= 5 * (spec.blown==Blown::Centrifugal ? std::max(0.0,boost) : boost) / (spec.boostBar * 1e5);
         c.burnStart = -adv + late - 7 * least * luck;                                  // a weak burn is also a late one
         c.burnDur = spec.burnDur * (1 + 0.55 * dil) * (1 + 0.08 * steady * rng.gauss());
         c.burning = true; c.xb = 0;
@@ -1421,6 +1473,10 @@ private:
         double T = gasTorque;
         double drag = fmep * vol / strokes;
         if (spec.blown == Blown::Roots) drag += 0.10 * boost * vol / strokes * 4;
+        if (spec.blown == Blown::Centrifugal) {
+            const double rise = boost + PATM*(1-inletRatio);
+            drag += vol/strokes * (0.35*rise + 3000*impellerSpeed*impellerSpeed);
+        }
         T -= omega > 0.5 ? drag : drag * omega * 2;
 
         if (cranking()) T += std::max(0.0, starterFree() - omega) * peakTorque * (0.09 - 0.022 * cold) / motor.turn;
@@ -1620,6 +1676,14 @@ private:
                     y += std::sin(2 * PI * phTurbo * 0.5) * chop * bovAmp * std::exp(-t * 3) * 0.10;
                 }
             }
+        } else if (spec.blown == Blown::Centrifugal) {
+            const double hz = rpm()/60 * compressorRatio()*spec.compressor.blades;
+            phBlower += hz*DT;
+            phBlower -= std::floor(phBlower);
+            const double level = impellerSpeed*(0.10+0.90*thr)*spec.whistle;
+            const double air = whLp.lp(compressorNoise.bi());
+            const double tone = std::sin(2*PI*phBlower)*(1-smooth01((hz*DT-.35)/.12));
+            y = level * (air*(.47+.58*unload) + .076*tone*(1-unload));
         } else {
             // Meshing rotors: pitch locked to the crank, loudness follows boost.
             phBlower += omega / (2 * PI) * 2.15 * 6 * (1 + 0.004 * wob) * DT; phBlower -= std::floor(phBlower);
@@ -1710,8 +1774,13 @@ static constexpr int positionOf(int id){
 }
 static std::vector<EngineSpec> makeEngines() {
     std::vector<EngineSpec> list;
-    auto add = [&](int id, const std::string& name, const std::string& blurb, const std::function<void(EngineSpec&)>& f) {
-        EngineSpec s; s.aircraftId=id; s.name = name; s.blurb = blurb; f(s); list.push_back(s);
+    auto add = [&](int id, const std::string& name, const std::string& blurb, const std::function<void(EngineSpec&)>& f, Compressor drive = {}) {
+        EngineSpec s; s.aircraftId=id; s.name = name; s.blurb = blurb; f(s);
+        // Apply after family copies. A drive specification belongs to one installation.
+        s.compressor=drive;
+        if (drive.low>0) s.blown=Blown::Centrifugal;
+        else if (s.blown==Blown::Centrifugal) s.blown=Blown::Roots;
+        list.push_back(s);
     };
 
     add(1,"P-51D Mustang", "Packard V-1650-7 Merlin, four blades", [](EngineSpec& s) {
@@ -2095,7 +2164,8 @@ static std::vector<EngineSpec> makeEngines() {
         s.propDiameter=3.10; s.propLevel=.91; s.propSwish=1.10;
         s.block={{445,1040,2190}}; s.pedalTime=.91;
     });
-    add(36,"Yak-3 VK-105PF2", "Klimov VK-105PF2   35 L V12   3 blades", [&](EngineSpec& s){klimov(s,false);});
+    add(36,"Yak-3 VK-105PF2", "Klimov VK-105PF2   35 L V12   3 blades", [&](EngineSpec& s){klimov(s,false);},
+        {7.85,10,2000,1800,1,12});
     add(37,"Yak-9U VK-107A", "Klimov VK-107A   35 L V12   outer stacks + inner collectors", [&](EngineSpec& s){klimov(s,true);});
     // Soviet singles: two low-speed Mikulin V12 installations and a direct-drive nine.
     auto mikulin=[](EngineSpec& s,bool armored){
@@ -2164,7 +2234,8 @@ static std::vector<EngineSpec> makeEngines() {
     };
     add(44,"Spitfire Mk Ia", "Merlin III   3 blades   paired exhausts", [&](EngineSpec& s){earlyMerlin(s,1);});
     add(45,"Spitfire Mk Vb", "Merlin 45   3 blades   paired exhausts", [&](EngineSpec& s){earlyMerlin(s,5);});
-    add(46,"Spitfire F Mk IX", "Merlin 61   4 blades   individual exhausts", [&](EngineSpec& s){earlyMerlin(s,9);});
+    add(46,"Spitfire F Mk IX", "Merlin 61   4 blades   individual exhausts", [&](EngineSpec& s){earlyMerlin(s,9);},
+        {6.39,8.03,6400.8,5791.2,2,12});
     // Italian DB installations. Keep common combustion, blower and gear ratios for the
     // three 605 derivatives. Stack lengths and transfer functions are estimates.
     add(47,"C.202 Folgore", "Alfa Romeo RA.1000 Monsone   DB 601 family   3 blades", [&](EngineSpec& s){
@@ -3045,6 +3116,7 @@ public:
         e.setInjection(injectionMode==1 || (injectionMode==2 && p.active && !p.starting && p.index<2));
         flying=p.active; scene=flying?p.sample(e.spec):Scene{};
         e.setPropFlight(scene.kmh, scene.altitude);
+        e.setCompressorAltitude(scene.altitude);
         e.setThrottle(flying?scene.power:throttle);
         motion.update(scene);
     }
