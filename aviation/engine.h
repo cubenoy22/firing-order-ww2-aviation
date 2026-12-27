@@ -519,6 +519,14 @@ public:
     }
     double rpm() const { return omega * 60 / (2 * PI); }
 
+    // Listening approximation for a single tractor propeller. Keep the
+    // shaft and blade orders distinct even on two-blade installations.
+    double aftBeat() const {
+        const double turn=2*PI*phHub;
+        const double twice=spec.propBlades==2 ? 0 : .12*std::cos(2*turn);
+        return .43*std::cos(turn)+twice+.13*std::cos(2*PI*phProp);
+    }
+
     // Reaction at the mounts, normalized by the engine's reference torque.
     double mountForce() const {
         const double n = clampd(rpm()/spec.redline,0,1.08);
@@ -2949,7 +2957,9 @@ class FlybyMic {
         OnePole air, shade;
     };
     struct Tap { Ray direct, echo; double weight=0; } taps[3];
-    Delay blades, pipes, other, approach;
+    Delay blades, pipes, other, approach, aft;
+    OnePole aftBody;
+    bool singleTractor=false;
     // Listening approximation: follow the two banks' existing firing
     // harmonics, retaining their envelopes while moving their pitch by 5/6.
     struct Order {
@@ -3007,6 +3017,9 @@ class FlybyMic {
         r.prop+=r.dp;r.exhaust+=r.de;
         const double d=1+r.lag;
         double sound=r.prop*blades.read(d)+r.exhaust*pipes.read(d)+other.read(d);
+        // Exhaust gain is .83 at broadside and 1.36 directly aft.
+        if(singleTractor && r.exhaust>.83)
+            sound+=smooth01(clampd((r.exhaust-.83)/.52,0,1))*aft.read(d);
         if(corsair && r.exhaust<.83)
             sound+=smooth01(clampd((.83-r.exhaust)/.44,0,1))*approach.read(d);
         const double y=r.air.lp(r.shade.lp(sound));
@@ -3015,15 +3028,26 @@ class FlybyMic {
 public:
     double rangeX=0,delayMs=0,echoMs=0;
     FlybyMic(){
-        for(auto* p:{&blades,&pipes,&other,&approach})p->init(60000);
+        for(auto* p:{&blades,&pipes,&other,&approach,&aft})p->init(60000);
+        aftBody.set(480,RATE);
         for(auto& f:dc)f.set(28,RATE);
     }
     void mix(int selected,double speed,const Engine& engine,const double* s,double gain,double bass,double vol,double& l,double& r){
-        // Keep the three source histories warm when a listener switches mics.
+        // Keep source histories warm when a listener switches mics.
         const double scale=1.15*gain;
         blades.write(scale*dc[0].hp(s[5]));
         pipes.write(scale*dc[1].hp(.5*(s[0]+s[1])-s[5]));
         other.write(scale*dc[2].hp(.55*s[2]+.8*s[3]+.6*s[4])+bass);
+        const auto& spec=engine.spec;
+        singleTractor=spec.propeller && !spec.wingTwin && !spec.tandem && !spec.contra && !spec.pusher;
+        if(singleTractor){
+            // Modulate the aft mix at emission time. Both rays then carry
+            // the correct delay and Doppler. Leave most of the bass intact.
+            const double v=1.36*pipes.read(1)+.34*blades.read(1)+other.read(1);
+            const double high=aftBody.hp(v);
+            const double load=smooth01(clampd((engine.rpm()-1200)/950,0,1));
+            aft.write(load>0 ? load*(engine.aftBeat()*(.27*v+.73*high)-.035*v) : 0);
+        }
         corsair=engine.spec.aircraftId==5;
         if(corsair){
             cycle+=engine.rpm()/(240*RATE);

@@ -3,12 +3,14 @@
 **[日本語で試聴](https://meek-heliotrope-78b9b6.netlify.app/?lang=ja)** · **[Listen in English](https://meek-heliotrope-78b9b6.netlify.app/?lang=en)** · [日本語ガイド](aviation/README-ja.md) · [Source](aviation/)
 
 第二次世界大戦期の航空機を中心に、レシプロエンジンの音をブラウザー上で合成します。
-Web 23 は試作機・計画機・復元機などを含む138設定を収録。初期設定は零戦五二型の操縦席です。
+Web 24 は試作機・計画機・復元機などを含む138設定を収録。初期設定は零戦五二型の操縦席です。
 画面上部で日本語と英語を切り替えられます。音量を控えめにして再生し、マイクを切り替えてみてください。
 
 An unofficial aircraft adaptation of [Meenic/firing-order](https://github.com/Meenic/firing-order).
 C++ and WebAssembly synthesize the engines in real time without recorded engine samples.
 Switch between English and Japanese in the header. Your browser remembers the selection. Use ?lang=en or ?lang=ja to override it in a shared link. Start at low volume and select a microphone to compare the cockpit with an exterior or ground position.
+
+Web 24 varies the sound of receding single-engine tractor aircraft with propeller rotation and blade passage. Try a 30 m flyby with the F6F-5 or FM-2. The approach and following microphones are unchanged. The effect is an acoustic approximation.
 
 Web 23 adds the nine-cylinder FM-2 Wildcat (ID 140). Compare it with the 14-cylinder F4F-4 (ID 84). See the [rotor noise research notes](aviation/ROTOR-NOISE.md) for the listening tests.
 
