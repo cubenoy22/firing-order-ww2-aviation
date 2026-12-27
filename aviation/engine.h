@@ -554,6 +554,8 @@ public:
             right = 0.68*right + 0.49*r + 0.19*l;
         }
     }
+    // Parallel mono stem. Keep the original stereo sum for every existing mic.
+    double propMono=0;
     double road = 0;             // tyres and wind, a fifth microphone signal written by step()
     bool   inCabin = false;      // set by the microphone: inside a car the hiss stays steady at any load
 
@@ -628,7 +630,8 @@ public:
         exL *= hush * gEx * spec.exLevel; exR *= hush * gEx * spec.exLevel;
         in = in * gIn * spec.inLevel + blowerSound();
         }
-        if (spec.propeller) { double p = propSound(); exL += p; exR += p; }
+        propMono=spec.propeller ? propSound() : 0;
+        exL+=propMono;exR+=propMono;
         if(spec.combiningTeeth && !muteExtras){
             // Crank pinion whine. The two nacelles use opposite-handed gear trains.
             phGear+=omega*spec.combiningTeeth*DT;
@@ -646,12 +649,14 @@ public:
         }
         // Switched off and stopped: leftover pressure waves and the wind of a rolling car fade out.
         still = clampd(still + DT * (ignition || omega > 1 ? 10 : -1), 0, 1);
+        propMono*=still;
         exL *= still; exR *= still; in *= still; mech *= still; road *= still;
         if (rear) {
             if (rearDelay > 0 && (rearDelay -= DT) <= 0) rear->start();
             rear->inCabin = inCabin;
             double l, r, intake, mechanical;
             rear->step(l, r, intake, mechanical);
+            propMono=(spec.wingTwin?.56:.60)*(propMono+rear->propMono);
             if (spec.wingTwin) {
                 const double left = (exL + exR)*0.5, right = (l + r)*0.5;
                 exL = 0.90*left + 0.22*right;
@@ -663,7 +668,7 @@ public:
                     // Independent counter-rotating discs: interaction follows summed blade phases.
                     const double speed=clampd(rpm()*rear->rpm()/(spec.redline*spec.redline),0,1.12);
                     const double beat=.095*speed*std::sin(2*PI*(phProp+rear->phProp)+.64);
-                    exL+=beat;exR+=beat;
+                    exL+=beat;exR+=beat;propMono+=beat;
                 }
             }
             in = 0.60 * (in + intake);
@@ -672,6 +677,7 @@ public:
                 if (innerDelay > 0 && (innerDelay -= DT) <= 0) inner->start();
                 inner->inCabin = inCabin;
                 inner->step(l,r,intake,mechanical);
+                propMono=.68*(propMono+inner->propMono);
                 exL = 0.68*exL + 0.49*l + 0.19*r;
                 exR = 0.68*exR + 0.49*r + 0.19*l;
                 in = 0.65*(in + intake); mech = 0.65*(mech + mechanical);
@@ -2833,15 +2839,120 @@ static std::vector<EngineSpec> makeEngines() {
 enum class Mic { Outside = 0, EngineBay = 1, Cabin = 2 };
 [[maybe_unused]] static const char* micName(int m) {
     static const char* names[] = {"Outside","Engine bay","Cabin",
-        "1500m","3000m","4500m","6000m","Oval 1500m","Oval 3000m","Oval 4500m","Oval 6000m","Rear 10m","Rear 50m","Rear 100m","Rear 500m","Above 100m","Below 100m"};
-    return names[m>=0 && m<=16 ? m : 0];
+        "1500m","3000m","4500m","6000m","Oval 1500m","Oval 3000m","Oval 4500m","Oval 6000m","Rear 10m","Rear 50m","Rear 100m","Rear 500m","Above 100m","Below 100m","Flyby 30m","Flyby 60m","Flyby 100m"};
+    return names[m>=0 && m<=19 ? m : 0];
 }
 [[maybe_unused]] static int changeMic(int m, bool plane, bool ovalKey) {
     if (!plane) return ovalKey ? m : (m+1)%3;
-    if(m>=11)return ovalKey?7:(m==16?3:m+1);
+    if(m>=11)return ovalKey?7:(m==19?3:m+1);
     if (ovalKey) return m>=7 ? m-4 : m>=3 ? m+4 : 7;
     return m>=7 ? 7+(m-7+1)%4 : (m+1)%7;
 }
+
+// Repeating straight passes. Positions are emission positions, so the varying
+// propagation delay also produces the Doppler shift without a pitch shifter.
+class FlybyMic {
+    static constexpr int block=32, count=2048;
+    static constexpr double half=400, c=343, ear=1.5;
+    // Maximum image path sqrt(400^2 + 103^2) < 414 m, i.e. < 58k samples.
+    static_assert(count*block > 414*RATE/343 + 2*block);
+    struct Ray {
+        double lag=0, delta=0, left=0, right=0, dl=0, dr=0;
+        double prop=0, exhaust=0, dp=0, de=0;
+        OnePole air, shade;
+    };
+    struct Tap { Ray direct, echo; double weight=0; } taps[3];
+    Delay blades, pipes, other;
+    double travel[count]{},metres=0;
+    int head=0,phase=0;
+    bool first=true,active=false;
+    OnePole dc[3];
+    // Travel is unwrapped to avoid interpolation across the end of the course.
+    double position(double lag) const {
+        const double k=lag/block;
+        const int i=int(k);
+        const double a=travel[(head-i+count)%count], b=travel[(head-i-1+count)%count];
+        const double x=a+(b-a)*(k-i)-300;
+        return x-2*half*std::floor((x+half)/(2*half));
+    }
+    void update(Ray& r,double h,bool echo) {
+        // Solve delay = distance(t-delay)/c. Speed is bounded below 0.59 c.
+        const bool init=r.lag==0;
+        double d=r.lag, x=0, distance=0;
+        const double height=h+(echo?2*ear:0);
+        for(int k=0;k<(init?28:16);++k){
+            x=position(d);
+            distance=std::sqrt(height*height+x*x);
+            const double next=distance*RATE/c;
+            if(std::abs(next-d)<.001){d=next;break;}
+            d=next;
+        }
+        // Blend the two far ends towards centre. Never use the high-altitude
+        // 1150/d gain at close range. Directivity is a listening approximation.
+        const double edge=smooth01((half-std::abs(x))/85);
+        const double cosRear=x/distance*edge;
+        const double pan=.90*cosRear;
+        const double g=(echo?.24:1.0)*(.16+.84*edge)*58/(distance+40);
+        const double left=g*std::sqrt(1-pan), right=g*std::sqrt(1+pan);
+        const double prop=1.75-1.02*cosRear*cosRear-.39*cosRear;
+        const double exhaust=.83+.53*cosRear;
+        if(init){r.lag=d;r.left=left;r.right=right;r.prop=prop;r.exhaust=exhaust;}
+        r.delta=(d-r.lag)/block;
+        r.dl=(left-r.left)/block;r.dr=(right-r.right)/block;
+        r.dp=(prop-r.prop)/block;r.de=(exhaust-r.exhaust)/block;
+        const double fc=(echo?4500:13500)/(1+distance/240);
+        r.air.set(fc,RATE);r.shade.set(fc,RATE);
+    }
+    void mixRay(Ray& r,double& l,double& right){
+        r.lag+=r.delta;r.left+=r.dl;r.right+=r.dr;
+        r.prop+=r.dp;r.exhaust+=r.de;
+        const double d=1+r.lag;
+        const double y=r.air.lp(r.shade.lp(r.prop*blades.read(d)+r.exhaust*pipes.read(d)+other.read(d)));
+        l+=r.left*y;right+=r.right*y;
+    }
+public:
+    double rangeX=0,delayMs=0,echoMs=0;
+    FlybyMic(){
+        for(auto* p:{&blades,&pipes,&other})p->init(60000);
+        for(auto& f:dc)f.set(28,RATE);
+    }
+    void mix(int selected,double speed,const double* s,double gain,double bass,double vol,double& l,double& r){
+        // Keep the three source histories warm when a listener switches mics.
+        const double scale=1.15*gain;
+        blades.write(scale*dc[0].hp(s[5]));
+        pipes.write(scale*dc[1].hp(.5*(s[0]+s[1])-s[5]));
+        other.write(scale*dc[2].hp(.55*s[2]+.8*s[3]+.6*s[4])+bass);
+        metres+=clampd(speed,0,200)/RATE;
+        phase=(phase+1)%block;
+        if(!phase){head=(head+1)%count;travel[head]=metres;}
+        const int which=selected-17;
+        if((which<0 || which>=3) && !active){first=false;return;}
+        active=false;
+        double dry=1,outL=0,outR=0;
+        for(int i=0;i<3;++i){
+            Tap& t=taps[i];const bool on=i==which;
+            if(!on && !t.weight)continue;
+            if(!phase || !t.weight){
+                const double h=i==0?30:i==1?60:100;
+                update(t.direct,h,false);update(t.echo,h,true);
+                if(on){
+                    rangeX=position(t.direct.lag);
+                    delayMs=t.direct.lag*1000/RATE;
+                    echoMs=(t.echo.lag-t.direct.lag)*1000/RATE;
+                }
+            }
+            t.weight=first?double(on):t.weight+.00065*(double(on)-t.weight);
+            if(!on && t.weight<1e-6){t=Tap{};continue;}
+            active=true;dry-=t.weight;
+            double a=0,b=0;
+            mixRay(t.direct,a,b);mixRay(t.echo,a,b);
+            outL+=t.weight*a;outR+=t.weight*b;
+        }
+        first=false;
+        l=l*dry+vol*outL;r=r*dry+vol*outR;
+    }
+};
+
 
 // Ground observer: fixed overhead or an ellipse tangent to the observer's vertical.
 // Drop the constant h/c delay so the controls respond immediately at closest approach.
@@ -3110,6 +3221,7 @@ public:
     Scene scene;
     bool flying=false;
     FlightSound motion;
+    FlybyMic flyby;
     // 2: automatic on takeoff and climb, 1: armed at any stage, 0: off.
     int injectionMode=2;
     void drive(Engine& e,const FlightPath& p,double throttle=0){
@@ -3129,7 +3241,7 @@ public:
     LocalValue<double> volume{0.8};
     LocalValue<int> bass{2}; // 0 classic, 1 mild, 2 deep
 
-    void resetObserver() { halfFrame=false;for(double& x:nowSix)x=0; motion=FlightSound{}; follow=FollowMic{}; observer.reset(); wasGround=false; frameReady=false; frameMix=0; shake=0; }
+    void resetObserver() { halfFrame=false;for(double& x:nowSix)x=0; motion=FlightSound{}; follow=FollowMic{}; flyby=FlybyMic{}; observer.reset(); wasGround=false; frameReady=false; frameMix=0; shake=0; }
     Studio() {
         const double len[4] = {0.0297, 0.0371, 0.0411, 0.0437};
         for (int i = 0; i < 4; ++i) { fdn[i].init(len[i] * RATE); fl[i] = len[i] * RATE; fdLp[i].set(2600, RATE); }
@@ -3151,7 +3263,7 @@ public:
 
     // Smoothly reconstruct the six-engine signal at the 48 kHz device rate.
     bool halfFrame=false;
-    double prevSix[5]{},nowSix[5]{};
+    double prevSix[6]{},nowSix[6]{};
     void render(Engine& e, float* out, int frames, double fade0 = 1, double fade1 = 1) {
         SimulationClock clock(e.spec.simRate);
         const int selected = mic.load();
@@ -3174,6 +3286,8 @@ public:
             cabinAir.setup(e.spec); airMix=0; frame.setup(e.spec); frameMix=0;
         }
         const int w=wind.load();
+        const double passSpeed=flying ? scene.kmh/3.6 :
+            (e.spec.four?430.:535.)/3.6*clampd((e.rpm()-e.spec.idle)/(e.spec.redline-e.spec.idle),0,1);
         const double targetSpeed=!cabin || w==0 ? 0 : w==2 ? 350 : w==3 ? 500 : flying ? scene.kmh :
             (e.spec.four ? 430 : 535)*clampd((e.rpm()-e.spec.idle*1.12)/(e.spec.redline-e.spec.idle*1.12),0,1);
         const double windowTarget=e.spec.openCockpit ? 1.0 : press && closed ? 0 : 0.5*window.load();
@@ -3181,24 +3295,24 @@ public:
         frameReady=cabin;
         e.inCabin = m == static_cast<int>(Mic::Cabin);
         for (int n = 0; n < frames; ++n) {
-            double s[5] = {};
+            double s[6] = {};
             if(e.spec.six || e.spec.mobile){
                 if(!halfFrame){
-                    std::copy(nowSix,nowSix+5,prevSix);
-                    e.step(nowSix[0],nowSix[1],nowSix[2],nowSix[3]);nowSix[4]=e.road;
+                    std::copy(nowSix,nowSix+6,prevSix);
+                    e.step(nowSix[0],nowSix[1],nowSix[2],nowSix[3]);nowSix[4]=e.road;nowSix[5]=e.propMono;
                 }
-                for(int j=0;j<5;++j)s[j]=halfFrame?nowSix[j]:.5*(prevSix[j]+nowSix[j]);
+                for(int j=0;j<6;++j)s[j]=halfFrame?nowSix[j]:.5*(prevSix[j]+nowSix[j]);
                 halfFrame=!halfFrame;
             }else{
             for (int k = 0; k < 2; ++k) {
                 double a, b, c, d; e.step(a, b, c, d);
-                hist[0][pos] = a; hist[1][pos] = b; hist[2][pos] = c; hist[3][pos] = d; hist[4][pos] = e.road;
+                hist[0][pos] = a; hist[1][pos] = b; hist[2][pos] = c; hist[3][pos] = d; hist[4][pos] = e.road; hist[5][pos] = e.propMono;
                 pos = (pos + 1) % TAPS;
             }
 
             for (int i = 0; i < TAPS; ++i) {
                 int j = pos + i; if (j >= TAPS) j -= TAPS;
-                for (int q = 0; q < 5; ++q) s[q] += fir[i] * hist[q][j];
+                for (int q = 0; q < 6; ++q) s[q] += fir[i] * hist[q][j];
             }
             }
             double L, R, wet;
@@ -3264,6 +3378,7 @@ public:
                 if (air==3) L=R=0;
                 L+=vol*fade*airMix*x; R+=vol*fade*airMix*y;
             }
+            flyby.mix(selected,passSpeed,s,gain,.5*bassMix*(subL+subR),vol*fade,L,R);
             follow.mix(selected,s,bassMix*subL,bassMix*subR,vol*fade,L,R);
             out[2 * n]     = static_cast<float>(limit(L));
             out[2 * n + 1] = static_cast<float>(limit(R));
@@ -3285,7 +3400,7 @@ private:
     GroundMic observer;
     bool wasGround=false;
     static constexpr int TAPS = 47;
-    double fir[TAPS]{}, hist[5][TAPS]{};
+    double fir[TAPS]{}, hist[6][TAPS]{};
     int pos = 0;
     Delay fdn[4], ground[2];
     double fl[4]{};

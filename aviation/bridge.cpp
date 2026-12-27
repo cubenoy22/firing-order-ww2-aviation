@@ -57,5 +57,6 @@ API(status) float* status(){
     stat[17]=t.injection;stat[18]=path.duration();stat[19]=t.running;stat[20]=t.limiter;stat[21]=t.rearCuts;stat[22]=t.cuts;stat[23]=engine->allLimitEvents();
     stat[24]=engine->compressorGear();stat[25]=engine->compressorRatio();
     stat[26]=t.map;stat[27]=t.boost;
+    stat[28]=studio->flyby.rangeX;stat[29]=studio->flyby.delayMs;stat[30]=studio->flyby.echoMs;
     return stat;
 }

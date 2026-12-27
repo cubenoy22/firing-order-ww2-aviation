@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 18
+# Firing Order 航空機編 Web 19
 
 Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全137設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-18-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-19-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -23,6 +23,16 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 1回以上のLIMIT、上昇中の回転停止、区間進行の異常、非有限値、区間全体の無音、検査漏れ、対象Wasmの不一致で配布用ZIPの作成を中止します。
 単独試験は node check-climb.cjs です。climb-report.json で stage -1 は始動、0 は離陸、1 は上昇、rapid 1 はスクランブル、lite 1 は軽量を示します。
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
+
+## Web 19 低空フライバイ
+
+マイクで「低空 30 m」「低空 60 m」「低空 100 m」を選択します。機体が左から近づき、中央を通過して右に遠ざかります。遠いときに音量を上げすぎないようにしてください。試聴例は[零戦五二型 30 m](https://meek-heliotrope-78b9b6.netlify.app/?id=16&mic=flyby30&lang=ja)、[P-51D 60 m](https://meek-heliotrope-78b9b6.netlify.app/?id=1&mic=flyby60&lang=ja)、[T-6 100 m](https://meek-heliotrope-78b9b6.netlify.app/?id=2&mic=flyby100&lang=ja)です。
+
+- マーカーと符号付きの水平距離は、いま届いた直達音を出したときの位置です。負の値は接近側、正の値は離脱側です。始動時は左300 mから音が届くまで約1秒かかります。
+- 経路の速度を積算し、800 mごとに通過を繰り返します。始動中は静止し、低速では通過間隔が長くなります。スクランブルの急降下や区間固定で高速通過を試せます。手動スロットルでは回転数から速度を推定します。
+- 通過高はマイクからの垂直距離で、飛行高度計や過給機の計算から独立しています。音速343 m/s、マイクの地上高1.5 mを仮定。直達音と地面反射音がそれぞれ出た位置を求め、伝搬時間の変化でドップラー効果を表現します。
+- 低空通過時はプロペラ音を回転面付近で、排気音を後方で強くしています。指向性、地面反射、距離による音量変化は試聴用の近似です。実測音圧や各機の排気管の向きは再現していません。
+- node check-mics.cjs で従来の追従マイクと地上・旋回の切替に加え、低空3高度の遅延、左右移動、距離減衰を検証します。
 
 ## Web 18 遠心式過給機
 
