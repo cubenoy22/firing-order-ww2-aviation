@@ -47,6 +47,7 @@ const notesEn={
  109:'Inverted V12 prototype with turbocharging and assumed pressurization.',103:'Includes airflow for a pressurized single-seat cabin.',
  134:'Compare the Vulture V X-24 with the Typhoon H-24.',135:'Twin X-24 engines with a reduced RPM limit. Compare the four Merlin engines on the Lancaster.',
  136:'H-24 with a 4.27 m three-blade propeller. Compare the Griffon on the MB.5.',138:'Late 3.81 m de Havilland contra-rotating propellers.',
+ 140:'Nine-cylinder Cyclone. Compare the 14-cylinder F4F-4. Exhaust routing is estimated.',
  139:'Centaurus IX with a four-blade Rotol. Compare the Tempest II and Sea Fury.',
  129:'Merlin II with a wooden Watts fixed-pitch propeller. Listen to the slower beat of two blades.',
  130:'Merlin III with a three-blade Rotol. Compare the Spitfire Mk Ia.',131:'A single Merlin XX with three blades. The Lancaster uses four of these engines.',
