@@ -241,7 +241,14 @@ enum class Valve { None, BlowOff, Flutter };
 struct CylSpec  { double fireDeg; int bank; double headerLen; int header; }; // header -1 = its own
 struct PipeSpec { double len, dia, lossHz, gain; };                          // metres, metres, Hz, 0..1
 
+// Acoustic estimates, not measured starter hardware or changes to shaft torque.
+// Zero mesh selects the original sound. Mesh is tooth events per crank turn.
+struct StartVoice {
+    double mesh=0, pitch=1, pulse=0, whine=0, settle=0, gain=1;
+};
+
 struct EngineSpec {
+    StartVoice voice;
     int aircraftId=0; bool mobile=false;
     double simRate=RATE*2.0;
     double wetBoost = 0; // part of maximum boost reserved for water-methanol, bar
@@ -671,6 +678,14 @@ public:
         exL *= hush * gEx * spec.exLevel; exR *= hush * gEx * spec.exLevel;
         in = in * gIn * spec.inLevel + blowerSound();
         }
+        // Accentuate the uneven first exhaust beats before mixing the prop.
+        // A four-stroke cylinder fires once per two crank revolutions.
+        if (spec.voice.mesh && ignition && catchT <= 0 && startT >= 0 && startT < spec.voice.settle) {
+            const double phase = thetaDeg * PI / 360;
+            const double depth = spec.voice.pulse * (1 - smooth01(startT / spec.voice.settle));
+            const double beat = 1 + depth * (.45 * std::sin(phase * spec.cyl.size()) + .29 * std::sin(phase * 3));
+            exL *= beat; exR *= beat;
+        }
         propMono=spec.propeller ? propSound() : 0;
         exL+=propMono;exR+=propMono;
         if(spec.combiningTeeth && !muteExtras){
@@ -821,6 +836,7 @@ private:
     Biquad cheeks;
 
     Biquad res[3], cog[3];
+    double meshPhase = 0, toothLevel = 1;
     double grind = 0, pullAvg = 8, tooth = 0, thud = 0, breath = 0; OnePole cogLp;     // see starterSound()
     double tick = 0, ringing = 0; OnePole tickLp, knockHp, mechLp, ringLp1, ringLp2;
 
@@ -1664,6 +1680,7 @@ private:
                          * clampd(std::pow(0.05 * spec.litres / spec.inertia, 0.35), 0.8, 1.25), 0.60, 1.75);
         // Lightly loaded teeth whine, heavily loaded ones grind.
         m.tone = clampd(2.4 / (each * spec.compression), 0.2, 0.9);
+        if (spec.voice.mesh) m.pitch = spec.voice.pitch;
         return m;
     }
     bool cranking() const { return starter > 0 && (!motor.kick || std::fmod(kickT, KICK) < 0.28); }
@@ -1678,12 +1695,33 @@ private:
         pullAvg += (pull - pullAvg) * DT * 5;
         const double wobble = 1 + 0.22 * std::cos(thetaDeg * PI / 180);     // the flywheel never runs quite true
         const double strain = clampd(1 - motor.lug + motor.lug * pull / (pullAvg + 0.3), 0.3, 1.6) * wobble;
+        // grit also sets the next start delay. Keep its draws on the old
+        // clock even when the audible gear has a different effective ratio.
         phTooth += omega * motor.teeth / (2 * PI) * DT;
-        if (phTooth >= 1) { phTooth -= 1; tooth = 0.45 + 0.8 * grit.uni(); }
+        if (phTooth >= 1) {
+            phTooth -= 1;
+            toothLevel = 0.45 + 0.8 * grit.uni();
+            if (!spec.voice.mesh) tooth = toothLevel;
+        }
+        if (spec.voice.mesh) {
+            meshPhase += omega * spec.voice.mesh / (2 * PI) * DT;
+            if (meshPhase >= 1) { meshPhase -= 1; tooth = toothLevel; }
+        }
         tooth -= tooth * DT * 1100;
         thud -= thud * DT * 45;
         const double x = cogLp.lp((tooth * (motor.tone + grit.bi()) + 0.55 * grit.bi()) * strain + 0.15 * thud * grit.bi());
         const double y = cog[0].run(x) + cog[1].run(x) * 0.9 + cog[2].run(x) * 0.7;
+        if (spec.voice.mesh) {
+            // Compression strokes load the gear train. Fade the pitched
+            // component in as the crank moves and out as the drive releases.
+            const double phase = thetaDeg * PI / 360 * spec.cyl.size();
+            const double pulse = .5 + .5 * std::cos(phase);
+            const double load = 1 + spec.voice.pulse * (2 * pulse * pulse - .75);
+            const double gear = 2 * PI * meshPhase;
+            const double ring = std::sin(gear) + .34 * std::sin(2 * gear + .4);
+            const double whine = spec.voice.whine * smooth01(omega / 7) * ring;
+            return spec.voice.gain * grind * load * (.40 * y + whine);
+        }
         return grind * 0.46 * y;
     }
     double starterFree() const { return motor.turn * (33.75 - 10.5 * cold); }           // rad/s, slower when cold
@@ -1821,10 +1859,11 @@ static constexpr int positionOf(int id){
 }
 static std::vector<EngineSpec> makeEngines() {
     std::vector<EngineSpec> list;
-    auto add = [&](int id, const std::string& name, const std::string& blurb, const std::function<void(EngineSpec&)>& f, Compressor drive = {}) {
+    auto add = [&](int id, const std::string& name, const std::string& blurb, const std::function<void(EngineSpec&)>& f, Compressor drive = {}, StartVoice voice = {}) {
         EngineSpec s; s.aircraftId=id; s.name = name; s.blurb = blurb; f(s);
         // Apply after family copies. A drive specification belongs to one installation.
         s.compressor=drive;
+        s.voice=voice; // family copies must not opt other aircraft in
         if (drive.low>0) s.blown=Blown::Centrifugal;
         else if (s.blown==Blown::Centrifugal) s.blown=Blown::Roots;
         list.push_back(s);
@@ -1985,7 +2024,7 @@ static std::vector<EngineSpec> makeEngines() {
         s.inLevel = 0.24; s.mechLevel = 0.23; s.propeller = true; s.propGear = 7.0/12;
         s.propBlades = 3; s.propDiameter = 3.05; s.propLevel = 0.80;
         s.block = {{560, 1280, 2520}}; s.pedalTime = 0.77;
-    });
+    }, {}, {158, .79, .53, .024, .64, .92});
 
     auto homare = [](EngineSpec& s, double diameter) {
         s.cyl = layout(even(18), {0, 5, 10, 15, 2, 7, 12, 17, 4, 9, 14, 1, 6, 11, 16, 3, 8, 13},
@@ -2282,7 +2321,7 @@ static std::vector<EngineSpec> makeEngines() {
     add(44,"Spitfire Mk Ia", "Merlin III   3 blades   paired exhausts", [&](EngineSpec& s){earlyMerlin(s,1);});
     add(45,"Spitfire Mk Vb", "Merlin 45   3 blades   paired exhausts", [&](EngineSpec& s){earlyMerlin(s,5);});
     add(46,"Spitfire F Mk IX", "Merlin 61   4 blades   individual exhausts", [&](EngineSpec& s){earlyMerlin(s,9);},
-        {6.39,8.03,6400.8,5791.2,2,12});
+        {6.39,8.03,6400.8,5791.2,2,12}, {214, 1.19, .24, .055, .34, .74});
     // Italian DB installations. Keep common combustion, blower and gear ratios for the
     // three 605 derivatives. Stack lengths and transfer functions are estimates.
     add(47,"C.202 Folgore", "Alfa Romeo RA.1000 Monsone   DB 601 family   3 blades", [&](EngineSpec& s){
@@ -2330,7 +2369,7 @@ static std::vector<EngineSpec> makeEngines() {
         s.mechLevel=.29;s.whistle=.13;s.pedalTime=.71;
     };
     add(51,"A5M4 Type 96","Kotobuki 41, single row 9, open cockpit, 3 blades",[&](EngineSpec& s){kotobuki(s,true);});
-    add(52,"Ki-27 Otsu","Ha-1b, single row 9, 2 blades",[&](EngineSpec& s){kotobuki(s,false);});
+    add(52,"Ki-27 Otsu","Ha-1b, single row 9, 2 blades",[&](EngineSpec& s){kotobuki(s,false);}, {}, {116, .98, .85, .010, .88});
     add(53,"A6M2 Zero 21","Sakae 12, 14 cylinders, paired collectors",[&](EngineSpec& s){
         radial(s,16,14,27.86,2500,.6875,3,2.9,.25,.62,590);s.whistle=.15;s.propLevel=.76;s.shellScale=.95;
     });
@@ -2705,7 +2744,7 @@ static std::vector<EngineSpec> makeEngines() {
             s.propLevel=1.25;s.block={{318,765,1670}};s.pedalTime=1.30;
         }
     };
-    add(112,"B-36B Peacemaker","6 x R-4360-41 / 3 blade pusher",[&](EngineSpec& s){peacemaker(s,false);});
+    add(112,"B-36B Peacemaker","6 x R-4360-41 / 3 blade pusher",[&](EngineSpec& s){peacemaker(s,false);}, {}, {192, .51, .39, .017, 1.12});
     add(113,"B-36 XR-7755 concept","Fictional 6 x XR-7755-1 installation",[&](EngineSpec& s){peacemaker(s,true);});
     auto bomber801=[&](EngineSpec& s,bool fighterGear,bool four){
         family(s,11);s.wingTwin=true;s.four=four;

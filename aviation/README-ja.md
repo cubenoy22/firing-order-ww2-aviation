@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 20
+# Firing Order 航空機編 Web 21
 
 Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全137設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-19-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-21-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -23,6 +23,14 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 1回以上のLIMIT、上昇中の回転停止、区間進行の異常、非有限値、区間全体の無音、検査漏れ、対象Wasmの不一致で配布用ZIPの作成を中止します。
 単独試験は node check-climb.cjs です。climb-report.json で stage -1 は始動、0 は離陸、1 は上昇、rapid 1 はスクランブル、lite 1 は軽量を示します。
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
+
+## Web 21 始動音の聴き比べ
+
+九七式戦 乙型・零戦 五二型・スピットファイア F Mk IX・B-36B の4設定で、機外マイクを選んでから再生してみてください。九七戦は圧縮に合わせた強弱、零戦は細かい歯車音、スピットファイアは高めのうなり、B-36Bは低い音の重なりを聴き比べられます。始動直後の排気音にも気筒数とクランク角に合わせて強弱をつけました。
+
+音色は試聴用の推定です。実機のスターターの方式や歯数を特定したものではありません。始動トルク、点火判定、停止時の計算は従来どおりです。
+
+開発時は aviation で `node check-start.cjs` を実行します。引数に Web 20 の engine.wasm のパスを渡すと、初回始動・停止・再始動を通して回転数や出力などを比較し、対象4機と比較用3機で音の変更範囲も確認できます。
 
 ## Web 20 停止中の処理負荷
 
