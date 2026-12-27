@@ -1845,7 +1845,7 @@ static std::vector<double> even(int n, double cycle = 720) {
 
 // Stable CLI ids are independent of the chronological display order.
 static constexpr int aircraftOrder[]={
-    2,66,68,84,5,109,31,110,87,32,88,1,85,67,69,70,111,89,90,71,72,7,86,107,73,108,112,113,
+    2,66,68,84,5,109,31,110,87,32,88,1,85,140,67,69,70,111,89,90,71,72,7,86,107,73,108,112,113,
     124,125,127,41,122,42,123,126,43,128,116,119,117,114,115,118,120,11,10,15,13,12,14,
     38,39,40,36,35,37,
     129,44,130,134,135,45,131,121,46,136,132,137,133,6,138,8,34,139,9,94,65,
@@ -2556,6 +2556,13 @@ static std::vector<EngineSpec> makeEngines() {
         s.boreStroke=1;s.compression=6.7;s.inertia=9.7;s.headerDia=.059;
         s.runnerLen=.49;s.plenum=15.5;s.whistle=.26;s.burnVar=.10;
     });
+    // FM-2 dry takeoff setting. Estimated collector paths and reduction.
+    add(140,"FM-2 Wildcat","Wright R-1820-56 Cyclone / 9 cyl / 3 blades",[&](EngineSpec& s){
+        family(s,66);
+        s.redline=2700;s.propGear=2./3;s.propDiameter=3.30;s.boostBar=.57;
+        s.cyl=layout(even(9),{0,1,2,3,0,1,2,3,0},{.35,.61,.38,.51,.74,.41,.56,.42,.63});
+        s.exhaust={{.34,.098,9800,.98}};s.panelHz=545;
+    });
     add(85,"F6F-5 Hellcat","R-2800-10W Double Wasp / 18 cyl / water injection",[&](EngineSpec& s){
         radial(s,5,18,45.96,2700,.5,3,3.9878,1.04,.46,489);
         s.cyl=layout(even(18),{0,3,1,4,2,5},{.31,.48,.42,.34,.51,.39,.28});
@@ -2942,7 +2949,19 @@ class FlybyMic {
         OnePole air, shade;
     };
     struct Tap { Ray direct, echo; double weight=0; } taps[3];
-    Delay blades, pipes, other;
+    Delay blades, pipes, other, approach;
+    // Listening approximation: follow the two banks' existing firing
+    // harmonics, retaining their envelopes while moving their pitch by 5/6.
+    struct Order {
+        double i=0,q=0;
+        double shift(double x,double a,double gain) {
+            const double c=std::cos(a),s=std::sin(a);
+            i+=.0011*(x*c-i); q+=.0011*(x*s-q);
+            return 2*(gain*(i*std::cos(a*5/6)+q*std::sin(a*5/6))-.88*(i*c+q*s));
+        }
+    } bank, firing;
+    double cycle=0;
+    bool corsair=false;
     double travel[count]{},metres=0;
     int head=0,phase=0;
     bool first=true,active=false;
@@ -2987,21 +3006,33 @@ class FlybyMic {
         r.lag+=r.delta;r.left+=r.dl;r.right+=r.dr;
         r.prop+=r.dp;r.exhaust+=r.de;
         const double d=1+r.lag;
-        const double y=r.air.lp(r.shade.lp(r.prop*blades.read(d)+r.exhaust*pipes.read(d)+other.read(d)));
+        double sound=r.prop*blades.read(d)+r.exhaust*pipes.read(d)+other.read(d);
+        if(corsair && r.exhaust<.83)
+            sound+=smooth01(clampd((.83-r.exhaust)/.44,0,1))*approach.read(d);
+        const double y=r.air.lp(r.shade.lp(sound));
         l+=r.left*y;right+=r.right*y;
     }
 public:
     double rangeX=0,delayMs=0,echoMs=0;
     FlybyMic(){
-        for(auto* p:{&blades,&pipes,&other})p->init(60000);
+        for(auto* p:{&blades,&pipes,&other,&approach})p->init(60000);
         for(auto& f:dc)f.set(28,RATE);
     }
-    void mix(int selected,double speed,const double* s,double gain,double bass,double vol,double& l,double& r){
+    void mix(int selected,double speed,const Engine& engine,const double* s,double gain,double bass,double vol,double& l,double& r){
         // Keep the three source histories warm when a listener switches mics.
         const double scale=1.15*gain;
         blades.write(scale*dc[0].hp(s[5]));
         pipes.write(scale*dc[1].hp(.5*(s[0]+s[1])-s[5]));
         other.write(scale*dc[2].hp(.55*s[2]+.8*s[3]+.6*s[4])+bass);
+        corsair=engine.spec.aircraftId==5;
+        if(corsair){
+            cycle+=engine.rpm()/(240*RATE);
+            cycle-=std::floor(cycle);
+            const double x=1.12*blades.read(1)+.30*pipes.read(1)+other.read(1);
+            const double a=36*PI*cycle;
+            const double load=smooth01(clampd((engine.rpm()-1400)/800,0,1));
+            approach.write(load*(bank.shift(x,a,4.8)+firing.shift(x,2*a,.90)));
+        }
         metres+=clampd(speed,0,200)/RATE;
         phase=(phase+1)%block;
         if(!phase){head=(head+1)%count;travel[head]=metres;}
@@ -3458,7 +3489,7 @@ public:
                 if (air==3) L=R=0;
                 L+=vol*fade*airMix*x; R+=vol*fade*airMix*y;
             }
-            flyby.mix(selected,passSpeed,s,gain,.5*bassMix*(subL+subR),vol*fade,L,R);
+            flyby.mix(selected,passSpeed,e,s,gain,.5*bassMix*(subL+subR),vol*fade,L,R);
             follow.mix(selected,s,bassMix*subL,bassMix*subR,vol*fade,L,R);
             out[2 * n]     = static_cast<float>(limit(L));
             out[2 * n + 1] = static_cast<float>(limit(R));
