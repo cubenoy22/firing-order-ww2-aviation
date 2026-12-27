@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 21
+# Firing Order 航空機編 Web 23
 
-Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全137設定、うち日本機52設定を収録しています。
+Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全138設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-21-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-23-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -23,6 +23,19 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 1回以上のLIMIT、上昇中の回転停止、区間進行の異常、非有限値、区間全体の無音、検査漏れ、対象Wasmの不一致で配布用ZIPの作成を中止します。
 単独試験は node check-climb.cjs です。climb-report.json で stage -1 は始動、0 は離陸、1 は上昇、rapid 1 はスクランブル、lite 1 は軽量を示します。
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
+
+[回転翼の騒音とフライバイの研究メモ](ROTOR-NOISE.md)
+
+## Web 23 FM-2 ワイルドキャット
+
+ID 140。R-1820-56、単列9気筒、3翅。1944年の試験の離陸設定の一つである2,700 rpmを使用。水噴射なし。減速比2/3、直径3.30 m、排気の4系統と配管長は試聴用の推定。F4F-4は従来どおりです。
+
+- https://www.militaryaviationmuseum.org/aircraft/general-motors-fm-2-wildcat/
+- https://www.wwiiaircraftperformance.com/org/f4f/fm-2.html
+
+## Web 22 コルセアの接近音
+
+F4U-1 のフライバイ 30 / 60 / 100 m で、機体が近づくときだけ中音域を補正します。合成されたエンジン音から回転数の4.5倍と9倍の成分を追跡し、周波数をそれぞれ5/6倍に移して重ねます。実録音を参考にした試聴用の近似です。RPM、減速比、ドップラー計算は従来どおりです。機体の通過後は補正を切ります。
 
 ## Web 21 始動音の聴き比べ
 
