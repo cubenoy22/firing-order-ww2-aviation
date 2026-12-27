@@ -120,11 +120,20 @@ struct Rng {
     double gauss() { return (uni() + uni() + uni() + uni() - 2.0) * 1.732; }
 };
 
+// Wasm has no hardware flush-to-zero switch. Clear inaudible tails before
+// feedback in double precision or storage in float delay lines goes subnormal.
+static inline double quietTail(double x, double floor = 1e-100) {
+#ifdef __wasm__
+    if (std::abs(x) < floor) return 0;
+#endif
+    return x;
+}
+
 struct OnePole {                                                    // 6 dB/oct low-pass
     double a = 1, z = 0;
     void   set(double fc, double sr = SR) { a = lpCoef(fc, sr); }
-    double lp(double x) { z += a * (x - z); return z; }
-    double hp(double x) { z += a * (x - z); return x - z; }
+    double lp(double x) { z = quietTail(z + a * (x - z)); return z; }
+    double hp(double x) { z = quietTail(z + a * (x - z)); return x - z; }
 };
 
 struct Biquad {
@@ -138,8 +147,8 @@ struct Biquad {
         b1 = (1 - c) / a0; b0 = b2 = b1 / 2; a1 = -2 * c / a0; a2 = (1 - al) / a0;
     }
     double run(double x) {
-        double y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
+        double y = quietTail(b0 * x + z1);
+        z1 = quietTail(b1 * x - a1 * y + z2);
         z2 = b2 * x - a2 * y;
         return y;
     }
@@ -153,7 +162,7 @@ struct Delay {
         while (n < static_cast<size_t>(maxSamples) + 8) n <<= 1;
         buf.assign(n, 0.0f); mask = n - 1; w = 0;
     }
-    void write(double x) { buf[w & mask] = static_cast<float>(x); ++w; }
+    void write(double x) { buf[w & mask] = static_cast<float>(quietTail(x, 1e-30)); ++w; }
     double read(double d) const {                                   // d >= 1
         size_t i = static_cast<size_t>(d);
         double f = d - static_cast<double>(i);
@@ -423,6 +432,9 @@ public:
         stopGroup();
     }
     void stopGroup(){
+#ifdef __wasm__
+        stopRequested = true;
+#endif
         ignition=false;rearDelay=innerDelay=coolT=starter=0;
         if(rear)rear->stopGroup();
         if(inner)inner->stopGroup();
@@ -434,7 +446,11 @@ public:
         if(inner)inner->coldStart(delay+1.70);
     }
     void start() { if (rear) rearDelay = 0.85; if (inner) innerDelay = 1.70; startLocal(); }
-    void startLocal()          { ignition = true; starter = 5.0; startT = kickT = coolT = 0;
+    void startLocal()          {
+#ifdef __wasm__
+        stopRequested = false;
+#endif
+                                 ignition = true; starter = 5.0; startT = kickT = coolT = 0;
                                  catchT = motor.kick ? (cold > 0.5 ? KICK : 0) + 0.06 : 0.35 + motor.wait * cold + 0.30 * grit.uni(); }
     void warmStart()           { innerDelay = rearDelay = 0; if (inner) inner->warmStart(); if (rear) rear->warmStart(); ignition = true; catchT = cold = 0; omega = spec.idle * 2 * PI / 60; }
 
@@ -586,9 +602,9 @@ public:
         ripple=edge*3;
         const double rumble=std::sin(thetaDeg*PI/180);
         const double fireTone=edge*2.7+.11*pressure*rumble;
-        combustionLP+=.24*(fireTone-combustionLP);
+        combustionLP=quietTail(combustionLP+.24*(fireTone-combustionLP));
         const double air=rng.bi();
-        pipeTone+=(fireTone-pipeTone)*clampd(.32/spec.exhaust.front().len,.14,.82);
+        pipeTone=quietTail(pipeTone+(fireTone-pipeTone)*clampd(.32/spec.exhaust.front().len,.14,.82));
         const double exhaust=.85*pipeTone+.33*combustionLP+air*pressure*spec.exNoise*(.18+std::abs(edge));
         l=r=exhaust;
         intake=spec.inLevel*(.36*rumble+.43*air)*n+blowerSound();
@@ -596,8 +612,33 @@ public:
         showT=peakTorque*n*n;exFlow=exFlowRef*thr;
         road=0;
     }
+#ifdef __wasm__
+    // Only an explicit shutdown can park the group. During staggered startup
+    // some engines are silent but must keep counting down their start delays.
+    bool stopRequested = false;
+    bool canPark() const {
+        return !ignition && still == 0 && omega < 0.05 && coolT <= 0 &&
+               rearDelay <= 0 && innerDelay <= 0 &&
+               (!rear || rear->canPark()) && (!inner || inner->canPark());
+    }
+    void parkedStep() {
+        omega = ripple = showT = road = propMono = 0;
+        cold += (1 - cold) * DT / 60;
+        if (rear) rear->parkedStep();
+        if (inner) inner->parkedStep();
+    }
+#endif
+
     // One simulation step. Fills the exhaust (stereo), intake and mechanical signals.
     void step(double& exL, double& exR, double& in, double& mech) {
+#ifdef __wasm__
+        if (stopRequested && canPark()) {
+            // Leave observer delays, filters and flight ambience to Studio.
+            parkedStep();
+            exL = exR = in = mech = 0;
+            return;
+        }
+#endif
         pedals();
         gearbox();
         controls();
