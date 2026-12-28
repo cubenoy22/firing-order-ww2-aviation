@@ -32,3 +32,13 @@ html:lang(en) .cap{letter-spacing:.04em}
 #passHint{line-height:1.5;margin-top:7px}
 .passTrack{height:14px;position:relative;margin:9px 6px 5px;background:linear-gradient(var(--gold),var(--gold)) center/2px 100% no-repeat,linear-gradient(var(--edge),var(--edge)) center/100% 2px no-repeat,repeating-linear-gradient(to right,var(--edge) 0 1px,transparent 1px 12.5%) center/100% 8px no-repeat}
 #passDot{position:absolute;top:2px;left:12.5%;width:10px;height:10px;border-radius:50%;background:var(--teal);transform:translateX(-50%);box-shadow:0 0 9px #81ddca77}
+
+
+#aft78,#variants{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:7px}
+#aft78 button[aria-pressed=true],#variants button[aria-pressed=true]{background:#93dfcb;color:#102427}
+#rear78,#pass73,#fmPanel{margin-top:12px;border-top:1px solid #34494d;padding-top:10px}
+#fmPanel [id=profile],#arc,#sweep{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px}
+#fmPanel button,#azimuth{min-width:0;flex:1}
+#fmPanel button[aria-pressed=true]{color:#102427;background:#93dfcb}
+#az{color:#ffcb91}#arc span{white-space:nowrap}
+

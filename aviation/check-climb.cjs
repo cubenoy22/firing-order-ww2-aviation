@@ -44,12 +44,19 @@ if(isMainThread){
  parentPort.on('message',job=>{
   const {i,num,rapid,lite}=job
   api.selectPlane(i,rapid,0,0,lite);api.control(6,2);api.control(0,2)
+  const liquid=![2, 66, 84, 5, 31, 110, 87, 32, 88, 85, 140, 69, 70, 89, 90, 72, 7, 73, 112, 122, 114, 115, 120, 11, 38, 35, 8, 139, 65, 52, 51, 55, 56, 100, 53, 83, 29, 54, 57, 58, 59, 60, 98, 16, 106, 79, 80, 23, 63, 64, 101, 25, 17, 97, 81, 99, 22, 103, 77, 33, 62, 26, 30, 24, 18, 21, 28, 75, 82, 102, 27, 76, 78, 95, 96, 91].includes(job.id)
+  const gain=db=>10**(db/20)
+  api.common80();api.airSetup();api.passMode(0);api.viewProp(90,0,0)
   const slots=num===1?[0]:num===2?[0,5]:num===4?[0,2,3,5]:[0,1,2,3,4,5]
   let prev=0,pass=true,legs=[],gear=0,shifts=0,ratio=0
   for(let stage=-1;stage<=1;stage++){
    let peak=0,low=1e6,energy=0,inj=0,s
-   for(let n=0;n<480000;n+=512){
-    const size=Math.min(512,480000-n)
+   for(let n=0;n<480000;n+=480){
+    const size=Math.min(480,480000-n)
+    const j=(stage+1)*1000+Math.floor(n/480)+1
+    const blend=1-.8**j
+    api.airBlend(blend,.5*(1-.72**j))
+    api.tune81(gain(liquid?-12:0),gain(-6),gain(liquid?12:6),gain(liquid?3:9),gain(-6),gain(liquid?-6:0),1.1,liquid?1:.25,blend,+liquid,+liquid,gain(-6),liquid?1.30:1,liquid?.90:1,liquid?0:1,+liquid,liquid?90:60)
     const audio=new Float32Array(api.memory.buffer,api.render(size,0),size*2)
     for(let k=0;k<audio.length;k++)energy+=audio[k]*audio[k]
     s=new Float32Array(api.memory.buffer,api.status(),28)

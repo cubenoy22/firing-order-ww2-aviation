@@ -336,10 +336,82 @@ static const char* conditionLabel(Condition mode, bool twin) {
 class Engine {
 public:
     EngineSpec spec;
+    bool common80=false, estimated80=false;
+    template<typename F> void eachMotor(const F& f){
+        f(*this);
+        if(inner) inner->eachMotor(f);
+        if(rear) rear->eachMotor(f);
+    }
+    // Match init() at nominal diameter. Keep waves in flight while editing.
+    bool collectors97=false; double paths88=0,event87=0,mean87=0,n87=0,cap87=0,sum87=0,sq87=0,asum87=0,asq87=0;
+    // Project estimated outlet positions on the listener axis.
+    // Paired stacks use the midpoint of each pair. Collector banks stay grouped.
+    bool paths90=false;
+    double lastAngle90=-1;
+    void place88(double angle,bool radial){
+        if(spec.mobile || angle==lastAngle90)return;
+        const int n=int(banks.size());
+        if(n<2)return;
+        const double bore=std::sqrt(4*pistonA/PI),rad=angle*PI/180.;
+        const double along=angle==0?0:std::sin(rad),across=angle==90?0:std::cos(rad);
+        for(int k=0;k<n;k++){
+            auto& b=banks[k];
+            if(!paths90)b.ray88.init(spec.simRate*.008);
+            if(radial){
+                // Coplanar stacks around an estimated cowl. Two collectors sit opposite each other.
+                const double radius=4.1*bore;
+                const double distance=radius*(1-std::cos(2*PI*k/n))*across;
+                b.lag88=distance*spec.simRate/343.;
+                continue;
+            }
+            const int perSide=n/2;
+            const double x=n>=6?(perSide-1-k%perSide)*(6/perSide)*1.15*bore:0.;
+            const double y=n>=6?(k>=perSide?4.*bore:0.):4.*bore*k/(n-1);
+            b.lag88=(x*along+y*across)*spec.simRate/343.;
+        }
+        lastAngle90=angle;paths90=true;
+    }
+    double header86=1,tail86=1;
+    void bore86(double hd,double td){
+        const double cEx=575,rhoEx=.40;
+        auto resize=[](Pipe& p,double d,double c,double rho){
+            p.S=PI*d*d/4;p.Z=rho*c/p.S;p.Y=1/p.Z;
+        };
+        if(header86!=hd){
+            for(auto& h:headers)resize(h.pipe,spec.headerDia*hd,cEx*1.06,rhoEx);
+            header86=hd;
+        }
+        if(tail86!=td){
+            for(auto& b:banks){
+                size_t k=0;
+                for(auto& p:b.pipes)resize(p,spec.exhaust[k++].dia*td,cEx*.95,rhoEx);
+                b.tip.set(clampd(.18*cEx/(spec.exhaust.back().dia*td/2),800,9000));
+                if(b.sources97>1)b.weight96=1-std::exp(-cEx/(spec.simRate*spec.exhaust.back().dia*td));
+            }
+            tail86=td;
+        }
+    }
+    double flow57=0,side57=0; double time56=.0038, wallHz56=0, coupling56=0, wall56=0, scale56=0, idle56=1;
+    void tube56(double E,double density,double thick,double span,double quality){
+        // Equivalent free span, Euler-Bernoulli cantilever. One-way radiation only.
+        const double d=spec.exhaust.back().dia, D=d+2*thick;
+        const double area=PI*(D*D-d*d)/4;
+        const double I=PI*(D*D*D*D-d*d*d*d)/64;
+        wallHz56=clampd(1.875104*1.875104/(2*PI*span*span)*std::sqrt(E*I/(density*area)),30.,8000.);
+        coupling56=clampd(.12*quality*(d/.07)*(d/.07)*.75/(density*area*span),.015,2.);
+        // Characteristic gas residence time, not a solved valve lift curve.
+        time56=clampd(2.5*Vd/(575.*std::max(1e-7,Aex)),.001,.014);
+        for(auto &b:banks){
+            b.puff57.set(1.0/time56);b.mean57.set(.22/time56);b.bend56.bandpass(wallHz56,quality,SR);
+            b.jet56.set(clampd(2.2/time56,130.,3000.));
+        }
+    }
+    double intake85=1,blower85=1,mech83=1,hold82=0; bool trim55=true; double jet55=1,starter55=.501187,prop55=1,ex55=1,air55=1,block55=1; int lab53=0; int mix52=0; int bladeTest=0; int tap50=0; double outletGain=1; double propGoal=0,loadTrim=0; double crankAngle()const{return thetaDeg;} double torquePulse()const{return ripple;}
+    double edgeBank[2]{},prevFlow[12]{}, heatPulse=0;
 
     // Approximate axial speed by scene TAS. No induced flow or incidence correction.
     void setPropFlight(double kmh, double altitude) {
-        if (!spec.helicalProp) return;
+        if (!spec.helicalProp && !common80) return;
         const double axial = kmh / 3.6;
         axialSquared = axial * axial;
         const double kelvin = 288.15 - 0.0065 * clampd(altitude, 0, 11000);
@@ -622,7 +694,7 @@ public:
         pipeTone=quietTail(pipeTone+(fireTone-pipeTone)*clampd(.32/spec.exhaust.front().len,.14,.82));
         const double exhaust=.85*pipeTone+.33*combustionLP+air*pressure*spec.exNoise*(.18+std::abs(edge));
         l=r=exhaust;
-        intake=spec.inLevel*(.36*rumble+.43*air)*n+blowerSound();
+        intake=spec.inLevel*(.36*rumble+.43*air)*n*intake85+blower85*blowerSound();
         mech=starterSound()*1.45+spec.mechLevel*(res[0].run(edge)*4+.16*air*n+.18*n*rumble);
         showT=peakTorque*n*n;exFlow=exFlowRef*thr;
         road=0;
@@ -657,7 +729,7 @@ public:
         pedals();
         gearbox();
         controls();
-        const double dTheta = omega * DT;                               // crank radians this step
+        edgeBank[0]=edgeBank[1]=heatPulse=0;const double dTheta = omega * DT;                               // crank radians this step
         thetaDeg += dTheta * (180 / PI);
         if (thetaDeg >= cycle) thetaDeg -= cycle;
 
@@ -684,7 +756,7 @@ public:
         exL *= 1 + 1.5 * breath; exR *= 1 + 1.5 * breath;
         hush += ((overrun && !plain ? 0.3 : 1) - hush) * DT * (thrLP > 0.05 ? 30 : 2);       // an engine coasting with the gas shut is quiet
         exL *= hush * gEx * spec.exLevel; exR *= hush * gEx * spec.exLevel;
-        in = in * gIn * spec.inLevel + blowerSound();
+        in = in * gIn * spec.inLevel * intake85 + blower85 * blowerSound();
         }
         // Accentuate the uneven first exhaust beats before mixing the prop.
         // A four-stroke cylinder fires once per two crank revolutions.
@@ -694,6 +766,7 @@ public:
             const double beat = 1 + depth * (.45 * std::sin(phase * spec.cyl.size()) + .29 * std::sin(phase * 3));
             exL *= beat; exR *= beat;
         }
+        exL*=outletGain; exR*=outletGain;
         propMono=spec.propeller ? propSound() : 0;
         exL+=propMono;exR+=propMono;
         if(spec.combiningTeeth && !muteExtras){
@@ -709,7 +782,7 @@ public:
             if (fanPhase >= 2*PI) fanPhase -= 2*PI;
             fanAir += 0.16 * (fanNoise.bi() - fanAir);
             const double tone = std::sin(fanPhase) + 0.32*std::sin(2*fanPhase);
-            in += speed*speed * (0.058*tone + (0.24 + 0.055*tone)*fanAir);
+            in += intake85 * speed*speed * (0.058*tone + (0.24 + 0.055*tone)*fanAir);
         }
         // Switched off and stopped: leftover pressure waves and the wind of a rolling car fade out.
         still = clampd(still + DT * (ignition || omega > 1 ? 10 : -1), 0, 1);
@@ -760,7 +833,7 @@ private:
     bool injectArmed = false;
     Condition condition = Condition::Normal;
     Rng faults;
-    struct Cylinder {
+    struct Cylinder { bool fired53=false;
         CylSpec s{};
         int slot = 0;
         int header = 0;
@@ -775,12 +848,12 @@ private:
         Pipe   runner;
     };
     struct Header { Pipe pipe; int bank = 0; double U = 0, Ulast = 0; };
-    struct Bank {
+    struct Bank { int sources97=0; double burst96=0,weight96=0,amp96=0,gainRate96=0; Delay ray88; double lag88=0; OnePole puff57,mean57; Biquad bend56; OnePole jet56;
         std::vector<Pipe> pipes;
         std::vector<int>  heads;
-        OnePole tip, n1, n2, air;
+        OnePole tip, n1, n2, air, jetLP,jetBase, jetEdge,jetDC;
         double flow = 0, fuel = 0, popEnv = 0, popTail = 0, popAmp = 0, popRise = 0, popTau = 0.002, panL = 0.7, panR = 0.7;
-        double pj = 0, fIn = 0;
+        double time53=1,amp53=0,prev53=0, pj = 0, fIn = 0;
     };
 
     std::vector<Cylinder> cyls;
@@ -893,6 +966,7 @@ private:
         for (int i = 0; i < n; ++i) {
             Cylinder& c = cyls[i];
             c.slot = i; c.s = spec.cyl[i];
+            ++banks[c.s.bank].sources97;
             c.trim = 1 + 0.012 * rng.bi();
             c.V = volume((cycle - c.s.fireDeg) * norm); c.m = PATM * c.V / (RGAS * 400);   // where the first step finds it
             const double Sr = 0.28 * pistonA * spec.breath;
@@ -917,6 +991,10 @@ private:
             }
             const double rTip = spec.exhaust.back().dia / 2;
             bk.tip.set(clampd(0.18 * cEx / rTip, 800, 9000));
+            // Model finite rise across the XP-47J collector outlet.
+            if(bk.sources97>1)bk.weight96=1-std::exp(-575*DT/(2*rTip));
+            bk.jetLP.set(3100); bk.jetBase.set(135);
+            bk.jetEdge.set(980); bk.jetDC.set(48);
             bk.n2.set(260); bk.air.set(spec.airHz);
             const double pan = nb == 1 ? 0 : (2.0 * b / (nb - 1) - 1) * 0.55;
             bk.panL = std::cos((pan + 1) * PI / 4); bk.panR = std::sin((pan + 1) * PI / 4);
@@ -1078,7 +1156,7 @@ private:
         goal += 0.25 * room * cold;                                     // fast idle
         if (startT < 0) return;
         if (catchT <= 0) startT += DT;
-        const double rise = 0.20, t = startT - rise - 0.25;
+        const double rise = lab53==5?3.1:0.20, t = startT - rise - 0.25;
         catching = smooth01(startT / rise);
         goal += (0.45 + 0.95 * cold) * room * (t > 0 ? std::exp(-t / 0.80) : 1);
         goal = 0.8 + (goal - 0.8) * catching;
@@ -1090,7 +1168,7 @@ private:
         thrLP += (want > thrLP ? kOpen : kClose) * (want - thrLP);
 
         // Idle governor: bleeds in just enough air (diesel: fuel) to keep the engine turning.
-        const double err = clampd((spec.idle * goal - r) / spec.idle, -1, 1);
+        const double err = clampd((spec.idle * goal * (startT<0?idle56:1.) - r) / spec.idle, -1, 1);
         rateLP += ((r - lastRpm) / (DT * spec.idle) - rateLP) * DT * 12;    // idle speeds gained per second
         lastRpm = r;
         if (ignition && !holdRpm && r < spec.idle * 2.2 && thrLP < 0.03 && catchT <= 0 && !(gear > 0 && locked))
@@ -1185,7 +1263,7 @@ private:
         const double fresh = clampd(c.mf / std::max(c.m, 1e-9), 0, 1), residual = 1 - fresh;
         const double fuelMix = 2.55e6;                                   // J per kg of mixture
         double eff = 1, late = 0;
-        c.burning = false;
+        c.fired53=false;c.burning = false;
 
         if (spec.diesel) {
             if (!ignition || limiting || catchT > 0) return;
@@ -1205,7 +1283,7 @@ private:
         eff = 1 - 0.45 * dil + (std::max(vary, spec.burnVar * steady * 1.4) + 0.16 * dil + 0.10 * cold) * luck;
         bool cough = false;                                              // a cold misfire, too weak to pop
         bool fire = spark && !(rng.uni() < (dil - 0.62) * 0.9) && !(rng.uni() < tcCut * 0.5)
-                    && !(cough = startT >= 0 && rng.uni() < 0.55 * (1 - catching) + 0.05 * cold);
+                    && !(cough = startT >= 0 && rng.uni() < (lab53==5?.89:.55) * (1 - catching) + 0.05 * cold);
 
         // Faults act on individual combustion events, before torque and exhaust.
         if (fire && condition == Condition::Worn) {
@@ -1233,7 +1311,7 @@ private:
         if (spec.boostBar > 0) adv -= 5 * (spec.blown==Blown::Centrifugal ? std::max(0.0,boost) : boost) / (spec.boostBar * 1e5);
         c.burnStart = -adv + late - 7 * least * luck;                                  // a weak burn is also a late one
         c.burnDur = spec.burnDur * (1 + 0.55 * dil) * (1 + 0.08 * steady * rng.gauss());
-        c.burning = true; c.xb = 0;
+        c.fired53=true;c.burning = true; c.xb = 0;
         c.mf *= 0.02;                                                    // burnt: no longer fresh mixture
     }
 
@@ -1258,7 +1336,7 @@ private:
     void compress(Cylinder& c, double Vn, double ph, double dTheta, double under, double& torque, double& knock) {
         const double P0 = c.P, r = (Vn - c.V) / Vn;
         c.P *= 1 - GAM * r + 0.5 * GAM * (GAM - 1) * r * r;
-        double dq = burnHeat(c, ph);
+        double dq = burnHeat(c, ph);heatPulse+=dq;
         c.T = c.P * Vn / (c.m * RGAS);
         const double hA = 1500 * pistonA * (0.25 + c.P * 4e-7) * (0.4 + omega * 2.2e-3);
         dq -= hA * (c.T - 460) * DT * 2.2;
@@ -1271,10 +1349,15 @@ private:
 
     void exhaustFlow(Cylinder& c, double A) {
         Header& h = headers[c.header];
-        if (A <= 1e-9) { c.Ux = 0; return; }
+        if (A <= 1e-9) { if(c.slot<12)prevFlow[c.slot]=0; c.Ux = 0; return; }
         double Up;
         const double Pp = PATM + 2 * h.pipe.outB + h.pipe.Z * (h.Ulast - c.Ux);
         const double md = valveFlow(c.P, c.T, c.V, Pp, 850, h.pipe.Z, A, Up);
+        if(spec.aircraftId==1 && c.slot<12){
+            const double positive=std::max(0.,md);
+            edgeBank[c.s.bank&1]+=std::max(0.,positive-prevFlow[c.slot]);
+            prevFlow[c.slot]=positive;
+        }
         moveMass(c, md, 850, 0);
         Up *= (1 + 0.04 * rush * spec.exNoise * rng.bi());        // turbulent jet at the valve
         c.Ux = Up; h.U += Up;
@@ -1316,6 +1399,24 @@ private:
         c.lastPh = ph;
 
         compress(c, volume(a), ph, dTheta, PATM, torque, knock);
+        if(lab53>=2 && c.fired53 && a>=spec.evo && a<spec.evo+10){
+            c.fired53=false;
+            Bank& bank=banks[c.s.bank];
+            if(collectors97 && bank.sources97>1){
+                double travel=headers[c.header].pipe.D;
+                for(const auto& segment:bank.pipes)travel+=segment.D;
+                bank.time53=-DT*travel/(.86+.18*heat);bank.gainRate96=1-std::exp(3*DT/bank.time53);
+            }else bank.time53=-DT*(headers[c.header].pipe.D+bank.pipes.front().D);
+            // Recover the relative energy of each firing at high loads.
+            // Follow the recent engine-wide mean over roughly one crank cycle.
+            const double q=c.Q/1100.;
+            mean87=mean87>0?mean87+(q-mean87)/spec.cyl.size():q;
+            const double base=clampd(q,.18,1.8);
+            const double relative=clampd(q/std::max(1.8,mean87),.5,1.5);
+            const double weight=smooth01((mean87-1.8)/.55);
+            bank.amp53=base+event87*weight*(1.8*relative-base);
+            ++n87;cap87+=q>=1.8;sum87+=q;sq87+=q*q;asum87+=bank.amp53;asq87+=bank.amp53*bank.amp53;
+        }
         exhaustFlow(c, Aex * opening(a, spec.evo, spec.evc));
 
         c.runner.arrive(1.0);
@@ -1468,9 +1569,59 @@ private:
                     rad += nz * (1 - inside); b.fIn += nz * inside / burble;      // hiss from inside the tailpipe takes on its sound
                     p.send(b.fIn, back);
                     rad = b.air.lp(rad);
+                    if(!muteExtras && wallHz56>0)
+                        rad+=wall56*coupling56*b.bend56.run(p.outF+back);
+                    // Extra radiation from a positive pressure front at each outlet.
+                    // Based on the incident pressure after cylinder/header propagation.
+                    // No change to pipe reflection, RNG sequence, or gain calibration.
+                    if(!muteExtras && (lab53>=2 || spec.aircraftId==66 || spec.aircraftId==140)){
+                        const double front=b.jetLP.lp(std::max(0.,p.outF));
+                        const double body=b.jetBase.hp(front);
+                        const double edge=b.jetEdge.hp(front);
+                        const double pulse=b.jetDC.hp(.24*body+1.65*edge);
+                        const double strength=1-(1-hold82)*smooth01(clampd((rpm()/spec.redline-.32)/.37,0,1));
+                        if(lab53>=2){
+                            double dp=std::max(0.,front-b.prev53);b.prev53=front;
+                            double snap=std::min(1600.,dp*45.);
+                            b.time53+=DT;
+                            const double u=b.time53/(.0038+(time56-.0038)*scale56);
+                            const double window=u>0&&u<6 ? u*std::exp(1-u):0;
+                            const double original=2*pulse+13*snap;
+                            const double spread=b.jet56.lp(2*pulse+7*snap);
+                            // Outgoing volume velocity at tip, relative to a 70 mm reference port.
+                            const double areaRef=PI*.035*.035;
+                            const double outward=std::max(0.,p.outF-back)*p.Y;
+                            const double puff=b.puff57.lp(outward)*(.4*575/areaRef);
+                            const double change=b.mean57.hp(puff);
+                            const double old=original+scale56*(spread-original);
+                            const double burst=window*old*(1-.92*flow57)+flow57*1.9*change;
+                            if(collectors97 && b.sources97>1){
+                                // Slew the event gain over the valve-to-outlet travel time.
+                                // Applying a new cylinder's gain instantly can step a live collector wave.
+                                b.amp96+=b.gainRate96*(b.amp53-b.amp96);
+                                b.burst96+=b.weight96*(b.amp96*burst-b.burst96);
+                                rad+=jet55*(lab53==5?.14:.075)*strength*b.burst96;
+                            }else rad+=jet55*(lab53==5?.14:.075)*strength*b.amp53*burst;
+                        }else rad+=strength*pulse;
+                    }
                     if(spec.innerCollectors) {
                         const size_t i=size_t(&b-banks.data());
                         innerInput[i<6?0:1]+=rad;
+                    }
+                    // Alternate banks only for the single-stack V12 layouts in this lab.
+                    if(banks.size()==12 && spec.cyl.size()==12){
+                        const auto index=&b-banks.data();
+                        const bool near=index<6;
+                        rad*=1.+side57*(near?.68:-.68);
+                    }
+                    if (side57>0 && banks.size()>1 && !(banks.size()==12 && spec.cyl.size()==12)){
+                        // Use the existing pan order; no change to gas flow or ignition.
+                        const double pos=1.-2.*double(&b-banks.data())/double(banks.size()-1);
+                        rad*=1.+.68*side57*pos;
+                    }
+                    if(paths90){
+                        b.ray88.write(rad);
+                        if(paths88>0 && b.lag88>0)rad+=paths88*(b.ray88.read(1+b.lag88)-rad);
                     }
                     exL += rad * b.panL; exR += rad * b.panR;
                 }
@@ -1559,6 +1710,12 @@ private:
         if (spec.propeller) {
             const double wr = spec.redline * 0.97 * 2 * PI / 60;
             load = peakTorque * 0.92 * (omega / wr) * (omega / wr);
+            // Listening trial: PI adjustment of the propeller load coefficient.
+            if(propGoal>0 && spec.aircraftId==1){
+                const double err=(rpm()-propGoal)/propGoal;
+                loadTrim=clampd(loadTrim+DT*3.5*err,-.4,1.6);
+                load*=clampd(1.+loadTrim+1.4*err,.6,2.8);
+            }
             // Approximate increased blade pitch near rated speed. Keep the hard cut as backup.
             if(spec.aircraftId==129){
                 // Watts fixed pitch: quadratic static load without governor.
@@ -1644,7 +1801,8 @@ private:
         }
         const double ex = (knocks + tickLp.lp(tick * (0.6 + rng.bi())) * 2.0) * low + clunk * (0.7 + 0.6 * rng.bi());
         tick -= tick * DT * 2600;
-        double y = ring + res[0].run(ex) * 1.2 + res[1].run(ex) + res[2].run(ex) * 0.8;
+        double input50=mix52?knocks*low+.354813389*(ex-knocks*low):ex;
+        double y = ring + res[0].run(input50) * 1.2 + res[1].run(input50) + res[2].run(input50) * 0.8;
         mech = mechLp.lp(y) * gMech * spec.mechLevel;
         if (muteExtras) return;
         if (spec.pumpInjector) {
@@ -1657,7 +1815,9 @@ private:
             mech += (0.30 + 1.65 * speed + 0.45 * turbo) * (2.5 * rattle + 1.16 * tap);
         }
 
-        mech += starterSound();
+        const double release55=trim55 && lab53==5 && startT>=0 && catchT<=0 ? 1-smooth01(clampd(startT/.32,0.,1.)) : (lab53==5 && catchT<=0?.22:1.);
+        mech *= mech83;
+        mech += release55*starter55*starterSound();
         if (spec.gearWhine > 0 && gear > 0 && !spec.propeller) {            // straight-cut gears
             phGear += wheel * gTop * (1.6 + 0.12 * gear) * 7.0 * DT;
             if (phGear > 2 * PI) phGear -= 2 * PI * std::floor(phGear / (2 * PI));
@@ -1786,6 +1946,9 @@ private:
         }
         return y;
     }
+public: int directionMode=0;
+    double broadside=0,active70=0,focus70=0;
+private: double eddy[3]{};
     double propSound() {
         if (muteExtras) return 0;
         // Approximate pulse width and level from static tip speed.
@@ -1797,13 +1960,48 @@ private:
         if (phHub >= 1) phHub -= std::floor(phHub);
         phProp += omega / (2 * PI) * spec.propGear * spec.propBlades * DT;
         if (phProp >= 1) { phProp -= std::floor(phProp); wob = 0.18 * rng.bi(); }
-        const double w = spec.helicalProp ? 0.11 - 0.065*n/(0.30+n) : 0.11 - 0.05 * clampd(n, 0, 1);
+        const double w = (spec.helicalProp || common80) ? 0.11 - 0.065*n/(0.30+n) : 0.11 - 0.05 * clampd(n, 0, 1);
         // A small signed azimuthal component of blade loading at the wing root.
         // Keep axial pulse polarity and the blade passage frequency unchanged.
         const double tangential=spec.propHand ? 0.12*spec.propHand*spec.wingSide*std::sin(2*PI*phProp) : 0;
-        const double x = (phProp - 0.5) / w, bump = -x * std::exp(-0.5 * x * x);
-        const double swish = propHp.hp(propLp.lp(rng.bi())) * (0.35 + 1.4 * std::exp(-0.5 * x * x));
-        if (spec.helicalProp) {
+        const double x = (phProp - 0.5) / w; double bump = -x * std::exp(-0.5 * x * x);
+        const double rawWind=rng.bi();
+        double swish = propHp.hp(propLp.lp(rawWind)) * (0.35 + 1.4 * std::exp(-0.5 * x * x));
+        // Static taxi experiment. Projected disc radius varies with listener angle.
+        // Same shaft clock and turbulence as the baseline. No independent oscillator.
+        if((common80 || spec.aircraftId==140 || spec.aircraftId==2 || spec.aircraftId==5 || spec.aircraftId==85) && (directionMode || active70>1e-6)){
+            active70+=(double(directionMode!=0)-active70)*DT*65;
+            focus70+=(double(directionMode==2)-focus70)*DT*65;
+            const double side2=broadside*broadside;
+            const double side4=side2*side2;
+            const double projection=.50+(1.70+4.80*focus70)*side4;
+            const double q=x/(1-.72*side4);
+            const double edge=-q*std::exp(-.5*q*q);
+            const double pulse=bump+.75*focus70*(edge-bump);
+            // Shape only the broad blade pulse. Keep the T-6 tip Mach term independent.
+            bump+=active70*(projection*pulse-bump);
+            swish*=1+active70*.22*(side2-1);
+        }
+        if(bladeTest && (spec.aircraftId==1 || spec.aircraftId==44)){
+            // Three radial stations. Approximate chord and wake width, not measured geometry.
+            const double R=spec.aircraftId==1?1.7018:spec.propDiameter*.5;
+            const double tip=omega*spec.propGear*R;
+            const double theta=(phProp-.5)*2*PI/spec.propBlades;
+            const double r[]={.46,.70,.90},chord[]={.14,.125,.082},weight[]={.14,.42,.44};
+            double pulse=0;
+            for(int j=0;j<3;j++){
+                const double width=(chord[j]+.055)/r[j];
+                const double ax=theta/width;
+                const double tau=chord[j]*R/std::max(1.,tip*r[j]);
+                eddy[j]+=DT/(DT+.38*tau)*(rawWind-eddy[j]);
+                const double env=std::exp(-.5*ax*ax);
+                const double load=-ax*env*(1+.60*wob);
+                const double flow=(eddy[j]*2.8)*(.15+1.45*env);
+                pulse+=weight[j]*(load+flow);
+            }
+            return (.80*pulse+.20*swish*spec.propSwish)*std::pow(clampd(tip/250.,0,1.1),2.1)*spec.propLevel*1.3;
+        }
+        if (spec.helicalProp || common80) {
             // The broad pulse preserves the low orders. A narrow, zero-mean
             // pulse adds upper harmonics near transonic speeds. Empirical
             // voicing, not calibrated SPL or a shock-wave solution.
@@ -1813,11 +2011,16 @@ private:
             tipEdge += (target - tipEdge) * (DT * 40.0);
             const double z = (phProp - 0.5) / (0.021 - 0.014 * tipEdge);
             const double sharp = -z * std::exp(-0.5*z*z);
-            const double body = (bump + 2.6 * tipEdge * sharp) * (1+wob);
-            // Soft level curve with no abrupt plateau. Zero rotation stays silent.
-            const double level = 1.55 * n*n / (0.60 + n*n);
-            return (body + swish*spec.propSwish) * level * spec.propLevel * 1.3;
+            bump += 2.6 * tipEdge * sharp;
+            if(spec.contra){
+                double rearPhase=phProp+.37;
+                rearPhase-=std::floor(rearPhase);
+                const double zr=(rearPhase-.5)/(1.13*(.021-.014*tipEdge));
+                bump-=.63/.76*2.6*tipEdge*zr*std::exp(-.5*zr*zr);
+            }
         }
+        const double bladeLevel=(spec.helicalProp || common80)
+            ? 1.55*n*n/(.60+n*n) : std::pow(clampd(n,0,1.1),2.1);
         // Additional broadband wake as the pusher blades cross the disturbed flow.
         const double wake = spec.pusher ? 0.45 * (1.0 + std::cos(4 * PI * phProp)) : 0;
         // Counter-rotating three-blade discs: delayed rear pulse and twice-BPF interaction.
@@ -1827,9 +2030,9 @@ private:
             double x2=(q-.5)/(1.13*w);
             double aft=-x2*std::exp(-.5*x2*x2);
             double cross=.12*std::sin(4*PI*phProp+.64);
-            return (.76*bump*(1+wob)+.63*aft+cross+swish*spec.propSwish)*std::pow(clampd(n,0,1.1),2.1)*spec.propLevel*1.3;
+            return (.76*bump*(1+wob)+.63*aft+cross+swish*spec.propSwish)*bladeLevel*spec.propLevel*1.3;
         }
-        return (bump * (1 + wob) + swish * (spec.propSwish + wake + tangential)) * std::pow(clampd(n, 0, 1.1), 2.1) * spec.propLevel * 1.3;
+        return (bump * (1 + wob) + swish * (spec.propSwish + wake + tangential)) * bladeLevel * spec.propLevel * 1.3;
     }
 };
 
@@ -2954,6 +3157,7 @@ class FlybyMic {
     struct Ray {
         double lag=0, delta=0, left=0, right=0, dl=0, dr=0;
         double prop=0, exhaust=0, dp=0, de=0;
+        double offset=0, offsetStep=0;
         OnePole air, shade;
     };
     struct Tap { Ray direct, echo; double weight=0; } taps[3];
@@ -2999,11 +3203,28 @@ class FlybyMic {
         // Blend the two far ends towards centre. Never use the high-altitude
         // 1150/d gain at close range. Directivity is a listening approximation.
         const double edge=smooth01((half-std::abs(x))/85);
+        // The blade plane leads the exhaust origin along the flight path.
+        double bladeDelay=d;
+        if(singleTractor && spacing>0){
+            for(int k=0;k<16;++k){
+                const double u=position(bladeDelay)+spacing*edge;
+                const double next=std::sqrt(height*height+u*u)*RATE/c;
+                const double error=next-bladeDelay;
+                bladeDelay=next;
+                if(std::abs(error)<.001)break;
+            }
+        }
+        if(init)r.offset=bladeDelay-d;
+        r.offsetStep=(bladeDelay-d-r.offset)/block;
         const double cosRear=x/distance*edge;
         const double pan=.90*cosRear;
         const double g=(echo?.24:1.0)*(.16+.84*edge)*58/(distance+40);
         const double left=g*std::sqrt(1-pan), right=g*std::sqrt(1+pan);
-        const double prop=1.75-1.02*cosRear*cosRear-.39*cosRear;
+        const double original=1.75-1.02*cosRear*cosRear-.39*cosRear;
+        // Listening hypothesis, not measured directivity. Match C at broadside.
+        const double front=smooth01(clampd(-cosRear/.85,0.,1.));
+        const double rear=smooth01(clampd(cosRear/.85,0.,1.));
+        const double prop=original+mild*(1.1-original)+omni*(1.75-original)+rearBias*(.94*rear-.92*front*original);
         const double exhaust=.83+.53*cosRear;
         if(init){r.lag=d;r.left=left;r.right=right;r.prop=prop;r.exhaust=exhaust;}
         r.delta=(d-r.lag)/block;
@@ -3016,7 +3237,8 @@ class FlybyMic {
         r.lag+=r.delta;r.left+=r.dl;r.right+=r.dr;
         r.prop+=r.dp;r.exhaust+=r.de;
         const double d=1+r.lag;
-        double sound=r.prop*blades.read(d)+r.exhaust*pipes.read(d)+other.read(d);
+        r.offset+=r.offsetStep;
+        double sound=r.prop*blades.read(d+r.offset)+r.exhaust*pipes.read(d)+other.read(d);
         // Exhaust gain is .83 at broadside and 1.36 directly aft.
         if(singleTractor && r.exhaust>.83)
             sound+=smooth01(clampd((r.exhaust-.83)/.52,0,1))*aft.read(d);
@@ -3026,7 +3248,16 @@ class FlybyMic {
         l+=r.left*y;right+=r.right*y;
     }
 public:
+    int passMode=0;
+    double split=0, rearBias=0, omni=0, mild=0;
+    double emissionSide(int mic)const{
+        const double h=mic==17?30.:mic==18?60.:100.;
+        const double u=metres-300+spacing;
+        const double x=u-2*half*std::floor((u+half)/(2*half));
+        return h/std::sqrt(h*h+x*x);
+    }
     double rangeX=0,delayMs=0,echoMs=0;
+    double separation=0, spacing=0;
     FlybyMic(){
         for(auto* p:{&blades,&pipes,&other,&approach,&aft})p->init(60000);
         aftBody.set(480,RATE);
@@ -3034,9 +3265,16 @@ public:
     }
     void mix(int selected,double speed,const Engine& engine,const double* s,double gain,double bass,double vol,double& l,double& r){
         // Keep source histories warm when a listener switches mics.
+        spacing+=clampd(separation-spacing,-.00025,.00025);
         const double scale=1.15*gain;
-        blades.write(scale*dc[0].hp(s[5]));
-        pipes.write(scale*dc[1].hp(.5*(s[0]+s[1])-s[5]));
+        split+=.002*((passMode>0?1.:0.)-split);
+        mild+=.002*((passMode==5?1.:0.)-mild);
+        omni+=.002*((passMode==4?1.:0.)-omni);
+        rearBias+=.002*((passMode==3?1.:0.)-rearBias);
+        // The main mix already includes the propeller gain. Subtract the same signal.
+        const double blade=s[5]*(1+split*(engine.prop55-1));
+        blades.write(scale*dc[0].hp(blade));
+        pipes.write(scale*dc[1].hp(.5*(s[0]+s[1])-blade));
         other.write(scale*dc[2].hp(.55*s[2]+.8*s[3]+.6*s[4])+bass);
         const auto& spec=engine.spec;
         singleTractor=spec.propeller && !spec.wingTwin && !spec.tandem && !spec.contra && !spec.pusher;
@@ -3357,6 +3595,9 @@ public:
     bool flying=false;
     FlightSound motion;
     FlybyMic flyby;
+    float gain50[4096];float stems[4096*6]{};
+    bool muteExteriorMechanical=false;
+    double exteriorTarget=1, exteriorMech=1;
     // 2: automatic on takeoff and climb, 1: armed at any stage, 0: off.
     int injectionMode=2;
     void drive(Engine& e,const FlightPath& p,double throttle=0){
@@ -3421,8 +3662,22 @@ public:
             cabinAir.setup(e.spec); airMix=0; frame.setup(e.spec); frameMix=0;
         }
         const int w=wind.load();
+        if(selected>=17 && selected<=19 && flyby.passMode>=2){
+            const double side=flyby.emissionSide(selected);
+            // Keep the axial blade pulse audible. Restrict the sharpest pulse to the pass.
+            const double softSide=.55+.29*side*side*side*side;
+            e.broadside=side+flyby.omni*(1.-side)+flyby.mild*(softSide-side);
+        }
         const double passSpeed=flying ? scene.kmh/3.6 :
             (e.spec.four?430.:535.)/3.6*clampd((e.rpm()-e.spec.idle)/(e.spec.redline-e.spec.idle),0,1);
+        if(e.common80){
+            const double kmh=selected>=17&&selected<=19?passSpeed*3.6:scene.kmh;
+            e.eachMotor([&](Engine& motor){
+                motor.setPropFlight(kmh,scene.altitude);
+                motor.broadside=e.broadside;
+                motor.directionMode=e.directionMode;
+            });
+        }
         const double targetSpeed=!cabin || w==0 ? 0 : w==2 ? 350 : w==3 ? 500 : flying ? scene.kmh :
             (e.spec.four ? 430 : 535)*clampd((e.rpm()-e.spec.idle*1.12)/(e.spec.redline-e.spec.idle*1.12),0,1);
         const double windowTarget=e.spec.openCockpit ? 1.0 : press && closed ? 0 : 0.5*window.load();
@@ -3441,6 +3696,9 @@ public:
             }else{
             for (int k = 0; k < 2; ++k) {
                 double a, b, c, d; e.step(a, b, c, d);
+                if(!k)for(int j=0;j<6;++j)stems[6*n+j]=0;
+                const double taps[]={e.edgeBank[0],e.edgeBank[1],e.torquePulse(),e.propMono,e.heatPulse,e.crankAngle()};
+                for(int j=0;j<6;++j)stems[6*n+j]+=.5*taps[j];
                 hist[0][pos] = a; hist[1][pos] = b; hist[2][pos] = c; hist[3][pos] = d; hist[4][pos] = e.road; hist[5][pos] = e.propMono;
                 pos = (pos + 1) % TAPS;
             }
@@ -3450,13 +3708,38 @@ public:
                 for (int q = 0; q < 6; ++q) s[q] += fir[i] * hist[q][j];
             }
             }
+            if((e.lab53==3 || e.lab53==4)){
+                s[0]-=s[5];s[1]-=s[5];s[5]=0;
+                if(e.lab53==4)s[2]=s[3]=s[4]=0;
+            }
+            if(e.mix52){
+                s[2]*=.501187234;
+                if(e.mix52==3){s[0]+=.584893*s[5];s[1]+=.584893*s[5];}
+            }
+            if(e.tap50) {
+                if(e.tap50==1){s[0]-=s[5];s[1]-=s[5];}
+                else if(e.tap50==2){s[0]=s[1]=s[5];}
+                else s[0]=s[1]=0;
+                if(e.tap50!=3)s[2]=0;
+                if(e.tap50!=4 && e.tap50!=5)s[3]=0;
+                if(e.tap50!=6)s[4]=0;
+            }
+            s[0]=(s[0]-s[5])*e.ex55+s[5]*e.prop55;
+            s[1]=(s[1]-s[5])*e.ex55+s[5]*e.prop55;
+            s[2]*=e.air55;s[3]*=e.block55;
+            if(selected==0 && muteExteriorMechanical)s[3]=0;
             double L, R, wet;
-            if (m == 0)      { L = s[0] + 0.55 * s[2] + 0.8 * s[3]; R = s[1] + 0.55 * s[2] + 0.8 * s[3]; L += 0.6 * s[4]; R += 0.6 * s[4]; wet = 0.16; }
+            exteriorMech+=.002*(exteriorTarget-exteriorMech);
+            if (m == 0)      { L = s[0] + 0.55 * s[2] + 0.8 * s[3]; R = s[1] + 0.55 * s[2] + 0.8 * s[3]; L += 0.6 * s[4]; R += 0.6 * s[4]; wet = 0.16;
+                const double detail=selected==0 ? .8*(exteriorMech-1)*s[3] : 0;
+                L+=detail; R+=detail;
+            }
             else if (m == 1) { double x = 1.5 * s[2] + 2.6 * s[3] + 0.3 * s[4]; L = 0.45 * exLp[0].run(s[0]) + x; R = 0.45 * exLp[1].run(s[1]) + x; wet = 0.10; }
             else {
                 double x = 1.2 * inLp.run(s[2]) + 1.2 * meLp.run(s[3]) + 0.10 * s[2] + 0.8 * s[4];
-                L = wall[0].run(s[0]) * 0.85 + 0.05 * s[0] + x; R = wall[1].run(s[1]) * 0.85 + 0.05 * s[1] + x;
-                L += 0.9 * boom[0].run(L); R += 0.9 * boom[1].run(R); wet = 0.05;
+                const double direct=e.lab53?.32:.05;
+                L = wall[0].run(s[0]) * (.90-direct) + direct * s[0] + x; R = wall[1].run(s[1]) * (.90-direct) + direct * s[1] + x;
+                const double cabinGain=e.lab53?.35:.9; L += cabinGain * boom[0].run(L); R += cabinGain * boom[1].run(R); wet = 0.05;
                 if(cabin) {
                     breeze.advance(targetSpeed,windowTarget,w==1 && !flying);
                     const double f=breeze.aperture()*(e.spec.four ? 0.53 : 0.85);
@@ -3484,16 +3767,18 @@ public:
             if (remote) {
                 L *= gain*1.15; R *= gain*1.15;
             } else {
-                L *= gain * vol * fade * 1.15; R *= gain * vol * fade * 1.15;
+                L *= .20 * vol * fade * 1.15; R *= .20 * vol * fade * 1.15;
             }
+            gain50[n]=gain;
+            if(e.tap50){L/=gain;R/=gain;}
             double subL=0,subR=0;
             if (e.spec.propeller) {
                 double a, b; e.pressureStereo(a,b);
                 bassMix += (targetBass - bassMix) * 0.0007;
                 const double strength = (remote ? 1.0 : vol*fade)*bassMix;
                 subL=subCut[0].hp(a);subR=subCut[1].hp(b);
-                L += strength*subL;
-                R += strength*subR;
+                if(!e.tap50 && (e.lab53<3 || e.lab53==5)){ L += e.prop55*strength*subL;
+                R += e.prop55*strength*subR;}
                 if (remote) {
                     observer.process(selected,L,R);
                     L *= vol*fade; R *= vol*fade;
@@ -3515,8 +3800,8 @@ public:
             }
             flyby.mix(selected,passSpeed,e,s,gain,.5*bassMix*(subL+subR),vol*fade,L,R);
             follow.mix(selected,s,bassMix*subL,bassMix*subR,vol*fade,L,R);
-            out[2 * n]     = static_cast<float>(limit(L));
-            out[2 * n + 1] = static_cast<float>(limit(R));
+            out[2 * n]     = static_cast<float>(L);
+            out[2 * n + 1] = static_cast<float>(R);
         }
         if(cabin) { airspeed=breeze.kmh(); opened=int(breeze.aperture()*100+0.5); }
         if(press) {cabinKpa=int(forward.kPa()+0.5); ambientKpa=int(outside+0.5);}
@@ -3552,3 +3837,8 @@ private:
 };
 
 // =============================================================================
+
+
+
+
+

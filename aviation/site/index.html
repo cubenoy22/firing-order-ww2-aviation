@@ -6,13 +6,24 @@
 <link rel="icon" href="icon.svg">
 <title>Firing Order ｜ 航空機エンジン試聴室</title>
 <link rel="stylesheet" href="app.css">
-<header><div class="brand"><svg width="41" height="34" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 10h12l10 17 10-17h12M5 16h7l6 10m25-10h-7l-6 10"/><circle cx="24" cy="11" r="6"/></svg> FIRING ORDER</div><div class="version">AIRCRAFT &nbsp; / &nbsp; WEB 24</div><select id="language" aria-label="Language / 言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select></header>
+<header><div class="brand"><svg width="41" height="34" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 10h12l10 17 10-17h12M5 16h7l6 10m25-10h-7l-6 10"/><circle cx="24" cy="11" r="6"/></svg> FIRING ORDER</div><div class="version">AIRCRAFT &nbsp; / &nbsp; WEB 97</div><select id="language" aria-label="Language / 言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select></header>
 <main>
 <section class="fleet">
 <div class="cap"><span>01 &nbsp; AIRCRAFT</span><span id="fleetCount">138 PRESETS</span></div>
+<a style="display:inline-block;color:#f8c671;padding:6px 0 12px" href="dive.html" id="diveLink">T-6 Texan</a>
 <nav id="countries" aria-label="国"></nav>
 <div class="line chooser"><button id="prev" aria-label="前の機体">‹</button><select id="plane" aria-label="機体"></select><button id="next" aria-label="次の機体">›</button></div>
-</section>
+
+<div id="rear78" hidden><div class="cap">FM-2　/　後方のペラ音</div>
+<div id="aft78"><button>追加なし</button><button>控えめ</button><button>強め</button></div></div>
+<div id="disc80" class="note"></div><div id="pass73" hidden><div class="cap">PROP　/　FLYBY</div>
+<div id="variants"><button>A　従来配分</button><button>B　音源分離</button><button>C　角度連動</button><button>D　後方寄り</button><button>E　全方向</button><button>F　通過時に強調</button></div>
+</div><div id="fmPanel" hidden>
+<div class="cap"><span>PROP　/　DIRECTIVITY</span><output id="az">90°</output></div>
+<div id="profile"><button>A　指向性なし</button><button>B　向き</button><button>C　短い脈動</button></div>
+<div id="arc"><span>真後ろ</span><input type="range" id="azimuth" aria-label="真後ろからの角度" min="0" max="90" value="90"><span>真横</span></div>
+<div id="sweep"><button id="orbit">自動往復</button><button id="propOnly">ペラ単独</button></div>
+</div></section>
 <section class="deck">
 <article class="card motor">
 <div class="cap"><span id="model"></span><span id="ready">LOADING</span></div>
@@ -23,7 +34,7 @@
 <div class="strip"><span id="phase">始動待機</span><span id="clock">0.0 / 10 s</span></div>
 <div class="track"><div id="progress"></div></div>
 <div class="line row"><button id="play" disabled>▶　エンジン始動</button><button id="reset">再始動</button></div>
-<label class="volume">音量<input type="range" min="0" max="100" value="30" id="vol"><span id="volText">30%</span></label>
+<label class="volume">音量<input type="range" min="0" max="100" value="28" id="vol"><span id="volText">28%</span></label>
 <div id="error" role="status"></div>
 </article>
 <aside>
