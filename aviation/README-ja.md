@@ -1,11 +1,11 @@
-# Firing Order 航空機編 Web 23
+# Firing Order 航空機編 Web 24
 
 Meenic/firing-orderをもとにした非公式のブラウザー試聴版です。全138設定、うち日本機52設定を収録しています。
 初期設定は零戦五二型、操縦席、精密モード、各区間10秒、音量30%です。
 
 ## 公開する
 
-Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-23-Deploy.zip をドロップします。
+Netlify Drop (https://app.netlify.com/drop) へ Firing-Order-Web-24-Deploy.zip をドロップします。
 展開した場合は index.html を含むフォルダーをドロップします。Source.zip は開発用です。
 Cloudflare Pages の Direct Upload も使用できます。公開後のHTTPS URLをスマホで開いてください。
 Netlifyで更新する際は同じサイトの Deploys に新しい配布物をドロップします。
@@ -25,6 +25,12 @@ Netlifyで更新する際は同じサイトの Deploys に新しい配布物を�
 手動設定、長時間飛行、端末の再生バッファ不足はこの試験の対象外です。
 
 [回転翼の騒音とフライバイの研究メモ](ROTOR-NOISE.md)
+
+## Web 24 通過後のプロペラ音
+
+低空30 / 60 / 100 mで機体が遠ざかるとき、プロペラの回転と羽根通過に同期して、主に中高音の強さが変化します。F6F-5やFM-2を選び、機体の印が中央を過ぎてからの数秒を聴いてください。接近中の音と後方10 mなどの追従マイクは従来どおりです。
+
+機首にプロペラを1つ持つ単発機が対象です。複数エンジン、二重反転、推進式は対象外です。変化の深さは試聴用の推定値です。Web 23 の配布物を別の場所に展開し、node check-aft.cjs 旧版のengine.wasmへのパス で差分を検証できます。
 
 ## Web 23 FM-2 ワイルドキャット
 
