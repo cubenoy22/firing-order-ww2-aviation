@@ -87,6 +87,11 @@ function engineName(p){
  const parts={'ハ':'Ha-','乙':'b','寿':'Kotobuki ','栄':'Sakae ','護':'Mamoru ','火星':'Kasei ','金星':'Kinsei ','アツタ':'Atsuta ','瑞星':'Zuisei','誉':'Homare ','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','型':'','改':'modified','甲':'a','ル':'Ru','（推定）':' (estimated)','（アツタ双子式）':' (twin Atsuta)'}
  return p.motor.replace(/（アツタ双子式）|（推定）|アツタ|金星|火星|瑞星|[ハ乙寿栄護誉一二三四五六型改甲ル]/g,x=>parts[x]).replace(/ +/g,' ').trim()
 }
+Object.assign(english,{
+ 'FM-2　/　後方のペラ音':'FM-2 / Rear propeller sound','追加なし':'Off','控えめ':'Subtle','強め':'Strong',
+ 'A　従来配分':'A · Original','B　音源分離':'B · Separate sources','C　角度連動':'C · By angle','D　後方寄り':'D · Rear emphasis','E　全方向':'E · All angles','F　通過時に強調':'F · At pass',
+ 'A　指向性なし':'A · Uniform','B　向き':'B · Directional','C　短い脈動':'C · Short pulses','真後ろ':'Rear','真横':'Side','自動往復':'Auto sweep','ペラ単独':'Prop only','真後ろからの角度':'Angle from rear'
+})
 function tr(s,language=lang){
  if(language==='ja'||typeof s!=='string')return s
  if(english[s])return english[s]

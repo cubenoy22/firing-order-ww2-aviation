@@ -14,7 +14,7 @@ const countries=['米国','ドイツ','ソ連','英国','日本','イタリア']
 const stages=[['離陸','上昇','巡航','降下','着陸','地上走行'],['スクランブル','急上昇','縦旋回','横旋回','急降下','引き起こし','進入','着陸','地上走行']]
 const idByQuery=Number(new URLSearchParams(location.search).get('id'))
 let index=fleet.findIndex(p=>p.id===idByQuery)
-if(index<0)index=fleet.findIndex(p=>p.id===16)
+if(index<0)index=fleet.findIndex(p=>p.id===69)
 let raf,ctx,node,gain,worker,generation=0,playing=false,ready=false,busy=false,recording=false,pcm=[],saved,phase=0,rpm=0,lastDraw=0,drop=0
 const optionKeys={mic:0,bass:1,wind:2,vib:3,air:4,fault:5,window:7,length:12,throttle:14}
 const click=(id,fn)=>$(id).onclick=fn
@@ -35,7 +35,8 @@ function showInjection(active=false){
 function choose(i,auto=false){
  index=(i+fleet.length)%fleet.length
  const p=fleet[index]
- renderAircraft(p)
+ pm=exteriorProfile95(p.id);syncProp(false)
+ renderAircraft(p);
  $('window').value=p.open?2:0
  injectionMode=2;showInjection();set('seal',true);text('seal','与圧')
  $('wm').hidden=!p.wm;$('seal').hidden=!p.press;$('opts').hidden=!p.press&&!p.wm
@@ -44,7 +45,7 @@ function choose(i,auto=false){
 }
 function renderAircraft(p){
  const list=fleet.map((q,j)=>[j,q]).filter(([,q])=>q.country===p.country)
- options('plane',list.map(([j,q])=>[j,lang==="en"?q.en:q.name]))
+ options('plane',list.map(([j,q])=>[j,lang==='en'?q.en:q.name]))
  $('plane').value=index
  Array.from($('countries').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===p.country))
  text('fleetCount',lang==='en'?tr(countries[p.country])+' · '+list.length+' / '+fleet.length+' total':countries[p.country]+'　'+list.length+' 機  /  全'+fleet.length+'設定')
@@ -67,6 +68,9 @@ function passDisplay(a){
  text('passPosition',valid?(Math.abs(x)<5?(lang==='en'?'Overhead':'直上'):(x>0?'+':'')+Math.round(x)+' m'):'—')
 }
 function cabin(){
+ $('rear78').hidden=fleet[index].id!==140||![11,12,13,14].includes(num('mic'))
+ $('pass73').hidden=![17,18,19].includes(num('mic'))
+ $('fmPanel').hidden=num('mic')!==0
  const p=fleet[index],off=num('mic')!==2
  const pos=num('mic')-11
  $('flyby').hidden=pos<6
@@ -87,10 +91,11 @@ function stateConfig(){
  for(const [id,k] of Object.entries(optionKeys))if(k<9)settings[k]=num(id)
  const manual=num('route')===2
  if(manual)settings[14]=num('throttle')
- return {index,rapid:+(num('route')===1),minutes:num('length'),tour:+(pressed('tour')&&!manual),lite:num('quality'),set:settings,power:num('throttle')/100}
+ return {index,prop:propState(),rapid:+(num('route')===1),minutes:num('length'),tour:+(pressed('tour')&&!manual),lite:num('quality'),set:settings,power:num('throttle')/100}
 }
 function send(key,val){if(node)worker.postMessage({key,val})}
 function restart(){
+ text('disc80','')
  if(num('mic')>=17)passDisplay()
  if(node)node.port.postMessage({record:recording})
  rpm=0;drop=0;showInjection();text('error','');set('hold',false)
@@ -104,8 +109,15 @@ function restart(){
 function update(m){
  if(m.gen!==generation)return
  if(m.index!==index)choose(m.index,true)
+ if(!$('fmPanel').hidden&&pressed('orbit')&&Number.isFinite(m.angle)){
+   $('azimuth').value=Math.round(Math.abs(m.angle));text('az',$('azimuth').value+'°')
+ }
  const a=m.state,p=fleet[index],manual=num('route')===2
  if(num('mic')>=17)passDisplay(a)
+ if(a.length>=35){
+  const estimated=a[32]?(lang==='ja'?'推定径':'Est. Ø'):'Ø'
+  text('disc80',estimated+' '+a[31].toFixed(2)+' m　 /　'+(lang==='ja'?'翼端':'Tip')+' M '+a[33].toFixed(2)+'　 /　'+(lang==='ja'?'羽根通過':'BPF')+' '+a[34].toFixed(1)+' Hz')
+ }
  rpm=Math.round(a[0])
  text('rpm',rpm);text('ps',Math.round(a[6]/.73549875));if(p.wm)showInjection(a[17]>.05)
  text('motors',p.num===1?p.litres+(a[24]?' L / S/C '+a[24]+' / ':' L　/　')+Math.round(a[7]*100)+'% THR':(p.num===6?a.slice(0,6):p.num===4?[a[0],a[2],a[3],a[5]]:[a[0],a[5]]).map(v=>Math.round(v)).join(' · '))
@@ -229,6 +241,9 @@ click('rec',()=>{
 
 bindLabels()
 function renderLanguage(){
+ $('diveLink').href='dive.html?lang='+lang
+ text('diveLink',lang==='ja'?'↘ T-6 テキサン　急降下を聴き比べる →':'↘ T-6 Texan · Compare dive sounds →')
+ 
  document.documentElement.lang=lang
  $('language').value=lang
  for(const refresh of bindings)refresh()
@@ -255,6 +270,29 @@ $('language').onchange=()=>{
 }
 text('play',$('play').textContent)
 text('rec',$('rec').textContent)
+let pm=1,passMode=3; const modes77={}
+function exteriorProfile95(id){return modes77[id]??1}
+let aftMode=1
+const aftButtons=Array.from($('aft78').children)
+aftButtons.forEach((b,i)=>b.onclick=()=>{aftMode=i;syncProp()})
+const variants=Array.from($('variants').children)
+variants.forEach((b,i)=>b.onclick=()=>{passMode=i;syncProp()})
+const profiles=Array.from($('profile').children)
+function propState(){return {aft:aftMode,pass:passMode,modes77,mode:pm,angle:num('azimuth'),auto:pressed('orbit'),solo:pressed('propOnly')}}
+function syncProp(sendNow=true){
+ aftButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===aftMode)))
+ variants.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===passMode)))
+ profiles.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===pm)))
+ text('az',$('azimuth').value+'°')
+ if(sendNow&&node)worker.postMessage({prop:propState()})
+}
+profiles.forEach((b,i)=>b.onclick=()=>{pm=i;modes77[fleet[index].id]=i;syncProp()})
+for(const id of ['orbit','propOnly'])click(id,()=>{set(id,!pressed(id));syncProp()})
+$('azimuth').oninput=()=>{set('orbit',false);syncProp()}
+syncProp()
+$('route').value='2'
+if(followId<0)$('mic').value='0'
+$('route').onchange()
 renderLanguage()
 choose(index)
 document.addEventListener('keydown',e=>{

@@ -5,6 +5,9 @@ const fs=require('node:fs'), path=require('node:path'), assert=require('node:ass
 const mod=new WebAssembly.Module(fs.readFileSync(path.join(__dirname,'site','engine.wasm')))
 const api=new WebAssembly.Instance(mod,{wasi_snapshot_preview1:{fd_write:()=>8,fd_close:()=>8,fd_seek:()=>8,proc_exit:()=>{throw Error('exit')}}}).exports
 api._initialize()
+// Web 97 uses floating-point headroom between the engine and the worker limiter.
+const dsp=require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'site','synth.js'),'utf8')+
+ '\n;({reset(){reset94();env=0;amp=1;fade=0;next=false},process(b,n){applyOutput(b,n);fade+=n}})')
 const fleet=JSON.parse(fs.readFileSync(path.join(__dirname,'site','fleet.js'),'utf8').trim().slice(12,-1))
 for(const [i,p] of fleet.entries()){
  const meta=new Float32Array(api.memory.buffer,api.meta(i),11)
@@ -13,11 +16,18 @@ for(const [i,p] of fleet.entries()){
 for(const lite of [0,1])for(const id of [36,46]){
  api.selectPlane(fleet.findIndex(p=>p.id===id),0,0,0,lite)
  api.control(0,1)
+ dsp.reset()
+ api.common80();api.airSetup()
+ const gain=db=>10**(db/20)
+ api.airBlend(1,.5)
+ api.tune81(gain(-12),gain(-6),gain(12),gain(3),gain(-6),gain(-6),1.1,1,1,1,1,gain(-6),1.30,.90,0,1,90)
  const shifts=[]
  let previous,up,baseline,dip=Infinity,low=Infinity,recovered=0
  for(let frame=0;frame<50*48000;frame+=512){
   const n=Math.min(512,50*48000-frame)
   const audio=new Float32Array(api.memory.buffer,api.render(n,0),2*n)
+  assert(audio.every(Number.isFinite))
+  dsp.process(audio,n)
   assert(audio.every(x=>Number.isFinite(x)&&Math.abs(x)<1))
   const s=new Float32Array(api.memory.buffer,api.status(),28).slice()
   assert(s.every(Number.isFinite))

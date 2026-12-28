@@ -31,7 +31,7 @@ class FlightOutput extends AudioWorkletProcessor {
    this.head+=48000/sampleRate
    if(this.head>=2048){
     this.head-=2048;this.queue.shift();this.request()
-    const msg={gen:this.gen,state:m.state,index:m.index,load:m.load,drop:this.drop}
+    const msg={gen:this.gen,state:m.state,angle:m.angle,index:m.index,load:m.load,drop:this.drop}
     if(this.record){msg.pcm=b;this.port.postMessage(msg,[b.buffer])}
     else this.port.postMessage(msg)
    }
